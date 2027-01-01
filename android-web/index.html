@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src https: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Anime Desk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="mark">▶</div><div><b>Anime Desk</b><small>動畫收藏室</small></div></div>
+    <button id="account-short" class="glass avatar" aria-label="帳號">人</button>
+  </header>
+  <main>
+    <div class="intro"><div id="kicker">ANIME DESK</div><h1 id="title">探索新番</h1><p id="subtitle">你的動畫，隨時接著看。</p></div>
+    <form id="search-form" class="glass search">
+      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+      <input id="search" placeholder="搜尋動畫名稱" autocomplete="off" maxlength="100">
+      <button type="submit">搜尋</button>
+    </form>
+    <section id="content"></section>
+    <div id="message" role="status"></div>
+  </main>
+  <nav class="glass" aria-label="主要導覽" id="nav"></nav>
+  <script src="app.js"></script>
+</body>
+</html>
