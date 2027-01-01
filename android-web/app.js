@@ -150,10 +150,12 @@ function pump() {
       if (!el.isConnected) return;
       const src = info.image || card.image;
       if (src) {
-        const img = node('img'); img.alt = ''; img.onload = () => { el.replaceChildren(img); };
-        img.onerror = () => { el.firstChild.textContent = '封面無法載入'; };
+        const img = node('img'); img.alt = ''; img.onload = () => {
+          el.classList.remove('loading'); el.replaceChildren(img);
+        };
+        img.onerror = () => { el.classList.remove('loading'); el.firstChild.textContent = '封面無法載入'; };
         img.src = src;
-      } else el.firstChild.textContent = '暫無封面';
+      } else { el.classList.remove('loading'); el.firstChild.textContent = '暫無封面'; }
       if (label) label.textContent = remaining(pos, info.duration);
     }).finally(() => { active--; pump(); });
   }
@@ -180,7 +182,7 @@ function renderCards(cards, kind, points) {
   function append() {
     for (const [name, episodes] of entries.slice(offset, offset + 80)) {
       const card = episodes[0], article = node('article','card'), play = node('button','play');
-      const poster = node('div','poster'); poster.append(node('span','','封面載入中'));
+      const poster = node('div','poster loading'); poster.append(node('span','','封面載入中'));
       const pos = points.get(new URL(card.url).searchParams.get('sn'));
       const label = kind === 'history' ? node('small','',remaining(pos, null)) : null;
       play.append(poster, node('b','',name));
@@ -209,6 +211,10 @@ function renderCards(cards, kind, points) {
 }
 async function show(kind, query = '') {
   const id = ++generation; page = kind; searchTerm = query;
+  const main = document.querySelector('main');
+  main.classList.remove('page-enter');
+  void main.offsetWidth;
+  main.classList.add('page-enter');
   observer?.disconnect();
   $('content').replaceChildren(); $('message').replaceChildren();
   const labels = { home:'探索新番',list:'所有動畫',collection:'我的動畫',history:'觀看紀錄',account:'帳號',search:'搜尋結果' };
@@ -217,19 +223,24 @@ async function show(kind, query = '') {
   $('subtitle').textContent = kind === 'history' ? '從最近觀看的地方繼續。' : '你的動畫，隨時接著看。';
   $('search-form').hidden = kind === 'account';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.page === kind));
+  const tabIndex = tabs.findIndex(([key]) => key === kind);
+  $('nav').dataset.active = tabIndex < 0 ? 'none' : String(tabIndex);
   window.scrollTo(0,0);
   if (kind === 'account') { renderAccount(); return; }
   $('message').textContent = '正在載入…';
+  $('message').classList.add('busy');
   const points = kind === 'history' ? checkpoints() : Promise.resolve(new Map());
   try {
     const html = await request(kind, query);
     const cards = parseCards(html, kind);
     const progress = await points;
     if (id !== generation) return;
+    $('message').classList.remove('busy');
     $('message').textContent = cards.length ? '' : '目前沒有資料，請確認登入狀態。';
     if (cards.length) renderCards(cards, kind, progress);
   } catch (e) {
     if (id !== generation) return;
+    $('message').classList.remove('busy');
     $('message').textContent = e.message || '載入失敗';
     const retry = node('button','action','重試'); retry.onclick = () => show(kind, query); $('message').append(retry);
   }
@@ -271,3 +282,6 @@ window.handleBack = () => {
 };
 Desk.getAccount();
 show('home');
+document.addEventListener('visibilitychange', () => {
+  document.documentElement.classList.toggle('motion-paused', document.hidden);
+});
