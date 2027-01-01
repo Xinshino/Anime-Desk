@@ -7,3 +7,7 @@ mobile/local.properties
 mobile/**/build/
 mobile/artifacts/
 mobile/app/src/privatePlus/
+*.jks
+*.p12
+*.keystore
+*.dpapi

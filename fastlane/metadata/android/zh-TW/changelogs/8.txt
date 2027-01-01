@@ -1,0 +1,1 @@
+新增不含 Plus 的 F-Droid 版。Standard 版保留選用的 Plus 腳本。

@@ -10,14 +10,35 @@ android {
         applicationId 'tw.anime.desk'
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '0.2.5'
+        versionCode 8
+        versionName '0.3.0'
+    }
+    flavorDimensions += 'edition'
+    signingConfigs {
+        standardRelease {
+            if (System.getenv('ANIMEDESK_KEYSTORE')) {
+                storeFile file(System.getenv('ANIMEDESK_KEYSTORE'))
+                storePassword System.getenv('ANIMEDESK_STORE_PASSWORD')
+                keyAlias System.getenv('ANIMEDESK_KEY_ALIAS') ?: 'anime-desk'
+                keyPassword System.getenv('ANIMEDESK_STORE_PASSWORD')
+            }
+        }
+    }
+    productFlavors {
+        standard {
+            dimension 'edition'
+            if (System.getenv('ANIMEDESK_KEYSTORE')) signingConfig signingConfigs.standardRelease
+        }
+        fdroid {
+            dimension 'edition'
+            applicationIdSuffix '.fdroid'
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
     sourceSets {
-        main.assets.srcDir(rootProject.file('../assets/plus'))
+        standard.assets.srcDir(rootProject.file('../assets/plus'))
     }
 }

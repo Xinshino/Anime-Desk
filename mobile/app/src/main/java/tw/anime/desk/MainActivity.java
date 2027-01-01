@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle("使用前請閱讀免責聲明")
                 .setMessage("Anime Desk 是獨立開發的非官方客戶端，與巴哈姆特及動畫瘋無隸屬、合作或背書關係。動畫瘋的商標、影音及圖片權利屬各權利人。\n\n"
-                    + "動畫瘋·Plus 為第三方插件，權利屬原作者。功能與相容性不受本專案保證，請自行確認使用與散布授權。\n\n"
+                    + (EditionPlus.available() ? "動畫瘋·Plus 為第三方插件，權利屬原作者。功能與相容性不受本專案保證，請自行確認使用與散布授權。\n\n" : "")
                     + "登入與播放由官方網站提供。使用時請遵守網站服務條款及所在地法律。軟體依現況提供，此聲明無法免除依法應負的責任。")
                 .setCancelable(false)
                 .setPositiveButton("確定並繼續", (d, w) -> {
@@ -271,11 +271,7 @@ public class MainActivity extends Activity {
         official.getSettings().setUseWideViewPort(true);
         official.getSettings().setLoadWithOverviewMode(false);
         CookieManager.getInstance().setAcceptCookie(true);
-        try (InputStream in = getAssets().open("plus.user.js"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192]; int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            plusSource = out.toString("UTF-8");
-        } catch (Exception ignored) {}
+        plusSource = EditionPlus.load(this);
         try (InputStream in = getAssets().open("player-mobile.css"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096]; int n;
             while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
@@ -319,14 +315,7 @@ public class MainActivity extends Activity {
                         + "s.textContent=" + JSONObject.quote(mobilePlayerCss) + ";})()";
                     v.evaluateJavascript(style, null);
                 }
-                if (videoUrl(url) && plusEnabled() && !plusSource.isEmpty()) {
-                    String bootstrap = "(function(){const GM_info={script:{version:'2.2.4'}};"
-                        + "const unsafeWindow=window;"
-                        + "const GM_getValue=(k,d)=>{try{let v=localStorage.getItem('anime-desk-plus:'+k);return v===null?d:JSON.parse(v)}catch(e){return d}};"
-                        + "const GM_setValue=(k,v)=>localStorage.setItem('anime-desk-plus:'+k,JSON.stringify(v));"
-                        + "try{\n" + plusSource + "\n}catch(e){console.warn('Anime Desk Plus',String(e))}})()";
-                    v.evaluateJavascript(bootstrap, null);
-                }
+                if (videoUrl(url) && plusEnabled()) EditionPlus.inject(v, plusSource);
                 v.evaluateJavascript("(function(){try{var l=window.User&&User.Login;"
                     + "if(!l||!l.isLogin())return null;var u=l.getUser();"
                     + "return {id:l.getUserid(),name:u.nickname,avatar:l.getAvatarUrl()};}catch(e){return null}})()", value -> {
@@ -414,13 +403,14 @@ public class MainActivity extends Activity {
     }
     private void notifyAccount() {
         shell.evaluateJavascript("window.setAccount && window.setAccount(" + account.toString() + ")", null);
+        shell.evaluateJavascript("window.setPlusAvailable && window.setPlusAvailable(" + EditionPlus.available() + ")", null);
         shell.evaluateJavascript("window.setPlus && window.setPlus(" + plusEnabled() + ")", null);
         shell.evaluateJavascript("window.setDesktop && window.setDesktop(" + desktopEnabled() + ")", null);
         shell.evaluateJavascript("window.setViewingAids && window.setViewingAids("
             + keepScreenEnabled() + "," + gesturesEnabled() + ")", null);
     }
     private boolean plusEnabled() {
-        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("plus", false);
+        return EditionPlus.available() && getSharedPreferences("settings", MODE_PRIVATE).getBoolean("plus", false);
     }
     private void deliver(int id, String body, String error, int offset) {
         if (isFinishing() || isDestroyed()) return;
@@ -479,6 +469,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void getAccount() { runOnUiThread(() -> notifyAccount()); }
         @JavascriptInterface public void setPlus(boolean enabled) {
+            if (!EditionPlus.available()) return;
             getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("plus", enabled).apply();
         }
         @JavascriptInterface public void setDesktop(boolean enabled) {

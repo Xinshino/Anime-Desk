@@ -10,7 +10,31 @@
 
     .\mobile\build-apk.ps1
 
-輸出位於 `mobile/artifacts/AnimeDesk-0.2.5-debug.apk`，使用 Android debug 簽章，可側載測試。首次建置需要網路下載 Gradle 與 Android 建置依賴。Android Studio 也可直接開啟 `mobile`。
+輸出位於 `mobile/artifacts/AnimeDesk-0.3.0-Standard-debug.apk`，使用 Android debug 簽章，僅供測試。首次建置需要網路下載 Gradle 與 Android 建置依賴。Android Studio 也可直接開啟 `mobile`。
+
+## 發布與簽章
+
+Windows 本機執行
+
+    .\mobile\build-release.ps1 -SignFdroid
+
+Standard 使用 `tw.anime.desk`，含選用的 Plus 腳本。F-Droid 使用 `tw.anime.desk.fdroid`，不包含 Plus 腳本及其注入實作。兩版可並存，登入資料各自保存。
+
+輸出包含 Standard 正式簽章 APK 與 F-Droid unsigned APK。加上 `-SignFdroid` 會另外產生開發者簽章的 F-Droid 測試 APK。官方 F-Droid 通常自行建置並簽章，應避免以開發者簽章測試版覆蓋官方版。兩者簽章不同時無法直接互相更新。
+
+本機金鑰位於 `%LOCALAPPDATA%\AnimeDeskSigning\anime-desk-release.p12`。密碼以 Windows DPAPI 儲存在同目錄，僅該 Windows 使用者可解密。請勿提交金鑰或密碼。請立即建立可攜加密備份，並將備份與密碼分開安全保存。
+
+目前開發者簽章憑證 SHA-256 為 `1c10a51aba0286aba2bc9606efcaeaafa27f692f3eebb3b297aa2e6b905745f9`。
+
+    .\mobile\backup-signing.ps1 -Destination "D:\SecureBackup\anime-desk-backup.p12"
+
+換機後可使用以下命令還原，腳本會要求輸入備份密碼。備份目錄需先自行建立。
+
+    .\mobile\restore-signing.ps1 -Backup "D:\SecureBackup\anime-desk-backup.p12"
+
+失去正式簽章金鑰將影響同一套件的後續更新。舊版 debug APK 與正式版簽章不同，通常須先移除 debug 版。
+
+F-Droid 送審草稿位於 `fdroid/metadata`，商店描述位於 `fastlane/metadata`。官方收錄仍需審查與建置驗證。詳見 [F-Droid 說明](../fdroid/README.md)。
 
 ## 功能與限制
 
@@ -21,5 +45,5 @@
 - 全螢幕自動轉橫向，退出恢復原方向。播放時保持亮屏與左右雙擊跳轉可在帳號頁關閉。
 - 播放頁預設使用桌面瀏覽模式，可在帳號頁關閉。網站仍可能限制 WebView 播放。
 - 桌面 Chrome 擴充套件無法直接載入 Android WebView。帳號頁可啟用內建動畫瘋·Plus 2.2.4 使用者腳本，部分功能可能受手機網頁限制。封面由客戶端直接讀取官方直式圖片。
-- 此 APK 為測試簽章版本。正式發布需要自行管理 release 簽章。
+- Plus 的第三方授權狀態詳見根目錄的 THIRD_PARTY_NOTICES.md。
 

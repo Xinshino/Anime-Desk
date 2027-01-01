@@ -1,0 +1,1 @@
+Anime Desk provides a custom catalog and watch history interface. Login and playback use the official Bahamut Anime website. This edition does not include Anime Crazy Plus. An account and access to the official service are required.

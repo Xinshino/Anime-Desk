@@ -12,12 +12,12 @@ if (-not (Test-Path "$env:ANDROID_HOME\platforms\android-36.1\android.jar")) {
 }
 Push-Location $project
 try {
-    & .\gradlew.bat :app:assembleDebug --console=plain
+    & .\gradlew.bat :app:assembleStandardDebug --console=plain
     if ($LASTEXITCODE -ne 0) { throw "Gradle 編譯失敗，結束碼 $LASTEXITCODE" }
     $output = Join-Path $project 'artifacts'
     New-Item -ItemType Directory -Force -Path $output | Out-Null
-    $apk = Join-Path $output 'AnimeDesk-0.2.5-debug.apk'
-    Copy-Item -LiteralPath '.\app\build\outputs\apk\debug\app-debug.apk' -Destination $apk -Force
+    $apk = Join-Path $output 'AnimeDesk-0.3.0-Standard-debug.apk'
+    Copy-Item -LiteralPath '.\app\build\outputs\apk\standard\debug\app-standard-debug.apk' -Destination $apk -Force
     Write-Host "APK 已輸出至 $apk"
 } finally {
     Pop-Location

@@ -2,7 +2,9 @@
 
 本專案採用 **Vibe Coding** 開發方式，透過 **OpenAI Codex** 輔助撰寫、測試與迭代程式碼。
 
-非官方開源客戶端，提供桌面與 Android 版本。桌面版與 Android 版目前統一以 0.2.4 發布。
+非官方開源客戶端，提供桌面與 Android 版本。桌面版目前為 0.2.5，Android 版為 0.3.0。
+
+Android 提供保留 Plus 的 Standard 版與排除 Plus 的 F-Droid 版。建置與簽章方式見 [Android 說明](mobile/README.md)。
 
 非官方巴哈姆特動畫瘋桌面客戶端，使用 Electron。首頁、探索、搜尋與作品介紹以官方網頁資料繪製成桌面介面。播放與登入使用官方頁面。
 

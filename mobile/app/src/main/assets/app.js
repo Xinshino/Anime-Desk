@@ -169,6 +169,7 @@ function episodeTitle(title) {
 }
 let observer, active = 0;
 let plusEnabled = false;
+let plusAvailable = false;
 let desktopEnabled = true;
 let keepScreen = true, gestures = true;
 const jobs = [], infoCache = new Map();
@@ -350,6 +351,7 @@ function renderAccount() {
   const b = node('button','action',account.id ? '查看官方帳號' : '前往官方登入');
   b.onclick = () => Desk.open(account.id ? 'account' : 'login');
   card.append(b); $('content').append(card);
+  if (plusAvailable) {
   const settings = node('div','glass account-card');
   const label = node('label','plus-toggle');
   const toggle = node('input'); toggle.type = 'checkbox'; toggle.checked = plusEnabled;
@@ -357,6 +359,7 @@ function renderAccount() {
   label.append(toggle, node('span','','動畫瘋·Plus 使用者腳本'));
   settings.append(label, node('p','','使用內建 2.2.4 腳本，部分功能可能受手機版網頁限制。'));
   $('content').append(settings);
+  }
   const playback = node('div','glass account-card');
   const playbackLabel = node('label','plus-toggle');
   const desktop = node('input'); desktop.type = 'checkbox'; desktop.checked = desktopEnabled;
@@ -383,6 +386,10 @@ function renderAccount() {
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;
+  if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
+};
+window.setPlusAvailable = available => {
+  plusAvailable = !!available;
   if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
 };
 window.setDesktop = enabled => {

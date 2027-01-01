@@ -1,0 +1,1 @@
+Added a separate F-Droid edition without Plus. Standard retains the optional Plus script.
