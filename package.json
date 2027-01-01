@@ -1,6 +1,6 @@
 {
   "name": "anime-desk",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "非官方巴哈姆特動畫瘋桌面客戶端",
   "main": "app/main.js",
   "scripts": {
@@ -13,6 +13,7 @@
     "electron": "^45.8.3"
   },
   "dependencies": {
-    "opencc-js": "^1.4.2"
+    "opencc-js": "^1.4.2",
+    "yauzl": "^3.4.0"
   }
 }

@@ -95,9 +95,13 @@
         <div class="card-icon violet"><svg><use href="#puzzle"/></svg></div>
         <div class="card-body"><h2>動畫瘋·Plus</h2><p>已整合 Chrome 版 3.20.0。播放頁可開啟 Plus 分頁，部分 Chrome 專用功能可能受限。</p><div id="plus-entry"></div><div class="actions"><button id="chrome-plus" class="primary" hidden>使用 Chrome 版</button><button id="plus-settings" class="secondary" hidden>開啟插件設定</button><button id="restore-plus" class="secondary" hidden>使用舊版腳本</button><button class="secondary" data-action="import-plus">匯入其他腳本</button><button class="secondary" data-external="plus">作者網站 <svg><use href="#external"/></svg></button></div></div>
       </div>
+      <div class="card">
+        <div class="card-icon"><svg><use href="#puzzle"/></svg></div>
+        <div class="card-body"><h2>動畫瘋時間軸預覽</h2><p>滑鼠移到播放器時間軸即可預覽畫面。請先從 Chrome Web Store 取得插件 ZIP，再匯入至 Anime Desk。</p><div class="actions"><button class="primary" data-action="import-extension-zip">匯入插件 ZIP</button><button class="secondary" data-external="timeline-preview">Chrome Web Store <svg><use href="#external"/></svg></button></div></div>
+      </div>
       <div class="section-head"><h2>其他 Chrome 插件</h2><button class="secondary" data-action="import-extension">＋ 匯入資料夾</button></div>
       <div id="plugin-list"></div>
-      <p class="note">僅匯入你信任的插件。Electron 支援部分 Chrome 插件 API，部分功能可能無法使用。Plus 腳本模式支援 GM_getValue、GM_setValue 與 GM_info。</p>
+      <p class="note">僅匯入你信任的插件。ZIP 匯入會檢查路徑並限制解壓大小。Electron 支援部分 Chrome 插件 API，部分功能可能無法使用。Plus 腳本模式支援 GM_getValue、GM_setValue 與 GM_info。</p>
     </section>
     <section id="account-panel" class="panel" hidden>
       <div class="eyebrow">ACCOUNT</div><h1>帳號與會員</h1>

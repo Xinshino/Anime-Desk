@@ -13,4 +13,8 @@ fs.mkdirSync(app,{recursive:true});
 for(const rel of ['app','assets/bm-cover','assets/plus','assets/plus-chrome','THIRD_PARTY_NOTICES.md','package.json','LICENSE','README.md']){
  const dest=path.join(app,rel);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(path.join(root,rel),dest,{recursive:true});
 }
+for(const rel of ['yauzl','pend']){
+ const source=path.join(root,'node_modules',rel), dest=path.join(app,'node_modules',rel);
+ fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(source,dest,{recursive:true});
+}
 console.log(out);

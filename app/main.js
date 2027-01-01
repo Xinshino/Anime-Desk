@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
+const yauzl = require('yauzl');
+const { pipeline } = require('node:stream/promises');
 const { HOME, PAGES, isOfficial, parseProfile, parseUserscript, isVideoPage } = require('./core');
 const { parseVipResponse, querySiteMembership } = require('./membership');
 const { parseCatalogDocument } = require('./catalog-parser');
@@ -19,6 +21,7 @@ let currentUrl = HOME, busy = false, checking = false, lastCheck = 0, generation
 let pluginErrors = [], scriptSource = '', scriptInfo = null;
 let playerTheme = '', plusRuntime = '';
 let plusExtensionId = '';
+const extensionRuntimeIds = new Map();
 let membershipMessage = '';
 let playerFullscreen;
 let progressFile, progress = {}, progressWrite = Promise.resolve(), lastProgressWrite = 0;
@@ -112,7 +115,8 @@ function snapshot() {
     accentColor: config?.accentColor || '',
     canPip: isVideoPage(currentUrl),
     back: !!nav?.canGoBack(), forward: !!nav?.canGoForward(),
-    plugins: config?.plugins.map(p => ({ ...p, error: pluginErrors.find(e => e.id === p.id)?.message || '' })) || [],
+    plugins: config?.plugins.map(p => ({ ...p, canOpenSettings: !!extensionRuntimeIds.get(p.id),
+      error: pluginErrors.find(e => e.id === p.id)?.message || '' })) || [],
     plus: config?.plus ? { ...config.plus, runtime: plusRuntime, canOpenSettings: !!plusExtensionId,
       error: pluginErrors.find(e => e.id === 'plus')?.message || '' } : null,
     cover: config?.cover !== false,
@@ -125,6 +129,52 @@ function uiLanguage() {
 }
 function publish() {
   if (win && !win.isDestroyed()) win.webContents.send('desk:state', snapshot());
+}
+async function extractExtensionArchive(archivePath, destination) {
+  const maxEntries = 2000, maxBytes = 128 * 1024 * 1024;
+  await fs.mkdir(destination, { recursive: false });
+  try {
+    await new Promise((resolve, reject) => {
+      yauzl.open(archivePath, { lazyEntries: true, decodeStrings: true, validateFileName: true }, (openError, zip) => {
+        if (openError) return reject(openError);
+        let entries = 0, bytes = 0, settled = false;
+        const fail = error => { if (!settled) { settled = true; zip.close(); reject(error); } };
+        zip.on('error', fail);
+        zip.on('end', () => { if (!settled) { settled = true; resolve(); } });
+        zip.on('entry', entry => {
+          entries++;
+          bytes += entry.uncompressedSize;
+          const name = entry.fileName.replace(/\\/g, '/');
+          const pieces = name.split('/').filter(Boolean);
+          const mode = (entry.externalFileAttributes >>> 16) & 0o170000;
+          if (entries > maxEntries || bytes > maxBytes || !pieces.length || name.startsWith('/') ||
+              pieces.some(part => part === '.' || part === '..' || part.includes(':')) || mode === 0o120000) {
+            fail(new Error('ZIP 內容超出限制或包含不安全路徑。')); return;
+          }
+          const target = path.resolve(destination, ...pieces);
+          if (!target.startsWith(path.resolve(destination) + path.sep) && target !== path.resolve(destination)) {
+            fail(new Error('ZIP 含有不安全路徑。')); return;
+          }
+          const directory = name.endsWith('/');
+          const next = () => zip.readEntry();
+          if (directory) {
+            fs.mkdir(target, { recursive: true }).then(next, fail); return;
+          }
+          fs.mkdir(path.dirname(target), { recursive: true }).then(() => {
+            zip.openReadStream(entry, (streamError, input) => {
+              if (streamError) return fail(streamError);
+              pipeline(input, require('node:fs').createWriteStream(target, { flags: 'wx' })).then(next, fail);
+            });
+          }, fail);
+        });
+        zip.readEntry();
+      });
+    });
+    return path.join(destination, 'manifest.json');
+  } catch (error) {
+    await fs.rm(destination, { recursive: true, force: true });
+    throw error;
+  }
 }
 function layout() {
   if (!win || !view) return;
@@ -381,8 +431,12 @@ async function loadExtension(id, dir) {
 async function installEnabled() {
   pluginErrors = [];
   plusExtensionId = '';
+  extensionRuntimeIds.clear();
   if (config.cover) await loadExtension('cover', path.join(__dirname, '..', 'assets', 'bm-cover'));
-  for (const p of config.plugins) if (p.enabled) await loadExtension(p.id, path.join(pluginDir, p.id));
+  for (const p of config.plugins) if (p.enabled) {
+    const ext = await loadExtension(p.id, path.join(pluginDir, p.id));
+    if (ext) extensionRuntimeIds.set(p.id, ext.id);
+  }
   if (config.plus?.enabled) {
     if (config.plus.source === 'chrome') {
       const ext = await loadExtension('plus', path.join(__dirname, '..', 'assets', 'plus-chrome'));
@@ -588,6 +642,7 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
     case 'external': {
       const links = { home: HOME, plus: 'https://xu3u04u48.github.io/Anime_Crazy_Dot_Plus/',
         cover: 'https://github.com/BoringMan314/bm-ani-gamer-cover-image-fix',
+        'timeline-preview': 'https://chromewebstore.google.com/detail/動畫瘋時間軸預覽/ocncnajfommnnakblkfopdiegajjnnhn',
         login: PAGES.login };
       if (Object.hasOwn(links, arg)) await openExternal(links[arg]);
       break;
@@ -608,6 +663,24 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
       await fs.cp(src, path.join(pluginDir, id), { recursive: true, dereference: false });
       config.plugins.push({ id, name: String(manifest.name).slice(0, 100), enabled: true });
       await saveConfig(); await reloadPlugins(); break;
+    }
+    case 'import-extension-zip': {
+      const result = await dialog.showOpenDialog(win, { title: '選擇 Chrome 插件 ZIP', properties: ['openFile'],
+        filters: [{ name: 'ZIP', extensions: ['zip'] }] });
+      if (result.canceled) break;
+      const id = randomUUID();
+      const destination = path.join(pluginDir, id);
+      try {
+        const manifestPath = await extractExtensionArchive(result.filePaths[0], destination);
+        const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+        if (![2, 3].includes(manifest.manifest_version) || !manifest.name) throw new Error('無效的 Chrome 插件');
+        config.plugins.push({ id, name: String(manifest.name).slice(0, 100), enabled: true });
+        await saveConfig(); await reloadPlugins();
+      } catch (error) {
+        await fs.rm(destination, { recursive: true, force: true });
+        throw error;
+      }
+      break;
     }
     case 'import-plus': {
       const result = await dialog.showOpenDialog(win, { title: '選擇動畫瘋·Plus 使用者腳本', properties: ['openFile'],
@@ -642,6 +715,20 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
           session: siteSession, sandbox: true, contextIsolation: true, nodeIntegration: false
         } });
       await settings.loadURL('chrome-extension://' + plusExtensionId + '/pages/popup.html');
+      break;
+    }
+    case 'plugin-settings': {
+      const p = config.plugins.find(item => item.id === arg);
+      const extensionId = extensionRuntimeIds.get(arg);
+      if (!p || !extensionId) throw new Error('請先啟用插件，再開啟設定。');
+      const manifest = JSON.parse(await fs.readFile(path.join(pluginDir, p.id, 'manifest.json'), 'utf8'));
+      const popup = manifest.action?.default_popup || manifest.browser_action?.default_popup;
+      if (!popup || path.isAbsolute(popup) || popup.split(/[\\/]/).includes('..')) throw new Error('此插件沒有可開啟的設定頁。');
+      const settings = new BrowserWindow({ width: 470, height: 720, title: p.name + ' 設定',
+        autoHideMenuBar: true, parent: win, webPreferences: {
+          session: siteSession, sandbox: true, contextIsolation: true, nodeIntegration: false
+        } });
+      await settings.loadURL('chrome-extension://' + extensionId + '/' + popup.replace(/\\/g, '/'));
       break;
     }
     case 'remove-plugin': {

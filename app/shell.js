@@ -31,7 +31,7 @@ function makeButton(label, className, fn) {
   b.addEventListener('click', fn);
   return b;
 }
-function entry(container, name, enabled, error, toggle, remove) {
+function entry(container, name, enabled, error, toggle, remove, settings) {
   const row = document.createElement('div');
   row.className = 'entry entry-actions';
   const title = document.createElement('span');
@@ -45,6 +45,7 @@ function entry(container, name, enabled, error, toggle, remove) {
   const buttons = document.createElement('div');
   buttons.className = 'actions';
   buttons.append(makeButton(enabled ? '停用' : '啟用', 'secondary', toggle));
+  if (settings) buttons.append(makeButton('設定', 'secondary', settings));
   if (remove) buttons.append(makeButton('移除', 'secondary danger', remove));
   row.append(title, buttons);
   container.append(row);
@@ -107,7 +108,8 @@ function render(s) {
   const list = $('plugin-list');
   list.replaceChildren();
   for (const p of s.plugins) entry(list, p.name, p.enabled, p.error,
-    () => action('toggle-plugin', p.id), () => action('remove-plugin', p.id));
+    () => action('toggle-plugin', p.id), () => action('remove-plugin', p.id),
+    p.canOpenSettings ? () => action('plugin-settings', p.id) : null);
   if (!s.plugins.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';

@@ -2,7 +2,7 @@
 
 本專案採用 **Vibe Coding** 開發方式，透過 **OpenAI Codex** 輔助撰寫、測試與迭代程式碼。
 
-非官方開源客戶端，提供桌面與 Android 版本。桌面版目前為 0.2.5，Android 版為 0.3.1。
+非官方開源客戶端，提供桌面與 Android 版本。桌面版目前為 0.3.3，Android 版為 0.3.3。
 
 Android 提供保留 Plus 的 Standard 版與排除 Plus 的 F-Droid 版。建置與簽章方式見 [Android 說明](mobile/README.md)。
 
@@ -32,6 +32,7 @@ npm start
 * **動畫瘋·Plus**：預設使用提供的 Chrome ZIP 版 3.20.0。插件管理可切換至 2.2.4 使用者腳本或匯入其他腳本。
 * Chrome 版已加入 Electron 相容啟動層。播放頁的 Plus 分頁可使用，Chrome 通知、右鍵選單、背景排程及離屏錄影功能可能無法使用。設定頁提供插件設定入口。
 * **[B.M] 動畫瘋 封面圖修正**：內建作者的 MIT 授權版本，授權文件位於 **assets/bm-cover/LICENSE**。
+* **動畫瘋時間軸預覽**：桌面版可從插件管理匯入 Chrome Web Store 提供的 ZIP，並於播放器時間軸懸停預覽畫面。插件由 KuanHsun 發布；因原套件未附公開再散布授權，專案不包含或重新散布其程式碼，需由使用者自行取得 ZIP。Android 與 F-Droid 版不支援 Chrome 插件。
 * 可匯入已解壓縮的 Chrome 插件。Electron 的 Chrome API 支援範圍有限，部分插件功能可能無法使用。
 * Plus 腳本使用本機網站儲存空間保存設定，支援 GM_getValue、GM_setValue、GM_info、unsafeWindow。僅匯入信任的腳本。
 
@@ -59,7 +60,7 @@ Chrome 版原始資訊保留於 **assets/plus-chrome/manifest.chrome.json**。�
 
 ## 授權與第三方元件
 
-自有程式碼採 MIT 授權，詳見 LICENSE。B.M 封面修正依其 assets/bm-cover/LICENSE 授權。動畫瘋·Plus 2.2.4 與 Chrome 版 3.20.0 保留原作者資訊，原始散布授權尚未確認，均不包含於本專案的 MIT 授權。若權利人要求移除，請透過 GitHub Issues 聯絡維護者。使用及再散布第三方元件前，請確認取得所需授權。
+自有程式碼採 MIT 授權，詳見 LICENSE。B.M 封面修正依其 assets/bm-cover/LICENSE 授權。動畫瘋·Plus 2.2.4 與 Chrome 版 3.20.0 保留原作者資訊，原始散布授權尚未確認，均不包含於本專案的 MIT 授權。時間軸預覽插件亦由原作者保留權利，發行檔不含該插件本體。若權利人要求移除或更正，請透過 GitHub Issues 聯絡維護者。使用及再散布第三方元件前，請確認取得所需授權。
 
 ## 免責聲明
 
