@@ -3,9 +3,46 @@ let preferences = JSON.parse(Desk.getPreferences());
 DeskI18n.setLanguage(preferences.uiLanguage);
 DeskI18n.observe();
 DeskTitles.configure(DeskI18n.englishTitles(preferences.titleChoice, preferences.uiLanguage));
+function applyAppearance() {
+  document.documentElement.dataset.theme = preferences.colorTheme || 'ocean';
+  document.documentElement.dataset.glass = preferences.glass === false ? 'off' : 'on';
+  if (preferences.accentColor) document.documentElement.style.setProperty('--accent', preferences.accentColor);
+  else document.documentElement.style.removeProperty('--accent');
+}
+applyAppearance();
 const titleRequest = title => request('title-search', title);
 const pending = new Map();
 let sequence = 0, page = 'home', account = {}, generation = 0, searchTerm = '';
+let updateStatus = '尚未檢查更新', updateInfo = null, updateRequestId = '', updateSequence = 0;
+function checkForUpdates() {
+  const id = 'update-' + (++updateSequence) + '-' + Date.now();
+  updateRequestId = id; updateInfo = null; updateStatus = '正在檢查更新…';
+  const status = $('update-status'); if (status) status.textContent = updateStatus;
+  Desk.checkUpdates(id);
+}
+window.updateCheckResult = (id, raw, error) => {
+  if (id !== updateRequestId) return;
+  if (error) updateStatus = DeskI18n.t('更新檢查失敗') + ': ' + error;
+  else {
+    try {
+      updateInfo = JSON.parse(raw);
+      const latest = (updateInfo.version || '').split('.').map(Number), current = (updateInfo.currentVersion || '').split('.').map(Number);
+      let newer = false;
+      for (let i = 0; i < Math.max(latest.length, current.length); i++) {
+        if ((latest[i] || 0) !== (current[i] || 0)) { newer = (latest[i] || 0) > (current[i] || 0); break; }
+      }
+      if (updateInfo.fdroid) updateStatus = '此 F-Droid 版本請透過 F-Droid 更新。';
+      else if (!newer) updateStatus = '目前已是最新版本。';
+      else if (Number(updateInfo.currentCode) < Number(updateInfo.signedBaseline))
+        updateStatus = '簽章前的舊版無法直接覆蓋安裝，請先解除安裝舊版再安裝新版；解除安裝會清除 App 登入資料。';
+      else if (!updateInfo.apkUrl) updateStatus = '新版 APK 尚未附在 GitHub Release。';
+      else updateStatus = DeskI18n.t('發現新版') + ' v' + updateInfo.version + '.';
+    } catch { updateStatus = DeskI18n.t('更新檢查失敗') + ': invalid response'; updateInfo = null; }
+  }
+  const status = $('update-status'); if (status) status.textContent = DeskI18n.t(updateStatus);
+  const button = $('download-update'); if (button) button.hidden = !updateInfo || updateInfo.fdroid || !updateInfo.apkUrl || updateStatus === '目前已是最新版本。';
+  const link = $('release-page'); if (link) { link.href = updateInfo?.releaseUrl || 'https://github.com/Xinshino/Anime-Desk/releases'; link.hidden = !updateInfo || updateInfo.fdroid; }
+};
 window.receive = (id, body, error) => {
   const job = pending.get(id);
   if (!job) return;
@@ -34,9 +71,10 @@ const icons = {
   list: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   collection: '<path d="M5 3h14v18l-7-4-7 4z"/>',
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>',
+  schedule: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 10h18"/>',
   account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
-const tabs = [['home','首頁'],['list','探索'],['collection','收藏'],['history','紀錄'],['account','帳號']];
+const tabs = [['home','首頁'],['list','探索'],['schedule','日曆'],['collection','收藏'],['history','紀錄'],['account','帳號']];
 function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + '</svg>'; }
 function node(tag, cls, text) {
   const el = document.createElement(tag);
@@ -86,8 +124,14 @@ function parseCards(html, kind) {
       : clean(el,'.anime-name') || clean(el,'.theme-name') || (alt !== 'clock_img' ? alt : '');
     if (!url || !title || seen.has(url)) continue;
     seen.add(url);
+    const labels = [...el.querySelectorAll('.anime-label-block .label-edition, .label-edition')];
+    const markerText = [...el.querySelectorAll('[class*="age" i], [class*="rating" i], [data-age], [data-rating]')]
+      .flatMap(item => [item.textContent,item.getAttribute('title'),item.getAttribute('alt'),item.getAttribute('data-age'),item.getAttribute('data-rating')]).join(' ');
     cards.push({ url, title, image: safeImage(img?.getAttribute('data-src') || img?.getAttribute('src') || ''),
-      date: clean(el,history ? '.date' : '.anime-hours,.theme-time') });
+      date: clean(el,history ? '.date' : '.anime-hours,.theme-time'),
+      paid: !history && (!!el.querySelector('.color-paid') || labels.some(item => /付費會員/.test(item.textContent))),
+      bilingual: !history && (!!el.querySelector('.color-bilingual') || labels.some(item => /雙語|bilingual/i.test(item.textContent))),
+      ageRestricted: !history && /限制級|輔導級|年齡限制|18\s*\+|R\s*18/i.test(markerText) });
   }
   return cards;
 }
@@ -248,6 +292,12 @@ function renderCards(cards, kind, points, existingGrid) {
     for (const [, episodes] of entries.slice(offset, offset + 80)) {
       const card = episodes[0], article = node('article','card'), play = node('button','play');
       const poster = node('div','poster loading'); poster.append(node('span','','封面載入中'));
+      if (kind !== 'history' && (card.paid || card.bilingual || card.ageRestricted)) {
+        const badges = node('div','card-badges');
+        for (const [enabled, cls, label] of [[card.ageRestricted,'age','年齡限制'],[card.paid,'paid','付費會員'],[card.bilingual,'bilingual','雙語']])
+          if (enabled) badges.append(node('span','card-badge ' + cls,label));
+        poster.append(badges);
+      }
       const pos = points.get(new URL(card.url).searchParams.get('sn'));
       const label = kind === 'history' ? node('small','',remaining(pos, null)) : null;
       const nameElement = node('b','',card.name);
@@ -306,7 +356,7 @@ async function show(kind, query = '') {
   main.classList.add('page-enter');
   observer?.disconnect();
   $('content').replaceChildren(); $('message').replaceChildren();
-  const labels = { home:'探索新番',list:'所有動畫',collection:'我的動畫',history:'觀看紀錄',account:'帳號',search:'搜尋結果' };
+  const labels = { home:'探索新番',list:'所有動畫',schedule:'新番日曆',collection:'我的動畫',history:'觀看紀錄',account:'帳號',search:'搜尋結果' };
   $('title').textContent = labels[kind];
   $('kicker').textContent = kind === 'history' ? 'WATCH HISTORY' : 'ANIME DESK';
   $('subtitle').textContent = kind === 'history' ? '從最近觀看的地方繼續。' : '你的動畫，隨時接著看。';
@@ -323,7 +373,7 @@ async function show(kind, query = '') {
     let cards = [], firstPage;
     try {
       const html = await request(kind, query);
-      cards = parseCards(html, kind);
+      cards = kind === 'schedule' ? DeskSchedule.parse(html) : parseCards(html, kind);
     } catch (e) {
       if (kind !== 'history') throw e;
     }
@@ -335,6 +385,11 @@ async function show(kind, query = '') {
     if (firstPage) addPoints(firstPage, points);
     $('message').classList.remove('busy');
     $('message').textContent = cards.length ? '' : '目前沒有資料。';
+    if (kind === 'schedule') {
+      DeskSchedule.render($('content'), cards, card => Desk.open(card.url),
+        (el, title) => DeskTitles.attach(el, title, titleRequest));
+      return;
+    }
     if (cards.length) {
       const grid = renderCards(cards, kind, points);
       if (kind === 'history') {
@@ -375,6 +430,18 @@ function renderAccount() {
   playbackLabel.append(desktop, node('span','','播放頁使用桌面瀏覽模式'));
   playback.append(playbackLabel, node('p','','巴哈手機網頁可能只顯示下載 App 提示。變更後重新開啟播放頁。'));
   $('content').append(playback);
+  const updates = node('div','glass account-card');
+  updates.append(node('h2','','軟體更新'));
+  const updateStatusElement = node('p'); updateStatusElement.id = 'update-status'; updateStatusElement.textContent = DeskI18n.t(updateStatus);
+  const updateActions = node('div','update-actions');
+  const updateButton = node('button','action','檢查更新');
+  updateButton.onclick = () => { checkForUpdates(); updateButton.disabled = true; setTimeout(() => { updateButton.disabled = false; }, 1800); };
+  const downloadButton = node('button','action','下載新版 APK'); downloadButton.id = 'download-update'; downloadButton.hidden = !updateInfo?.apkUrl || updateInfo?.fdroid;
+  downloadButton.onclick = () => Desk.downloadUpdate(updateInfo.apkUrl, updateInfo.apkName);
+  const releaseLink = node('a','action','GitHub Release'); releaseLink.id = 'release-page'; releaseLink.href = updateInfo?.releaseUrl || 'https://github.com/Xinshino/Anime-Desk/releases'; releaseLink.target = '_blank'; releaseLink.rel = 'noopener'; releaseLink.hidden = !updateInfo || updateInfo.fdroid;
+  releaseLink.onclick = event => { event.preventDefault(); Desk.openReleasePage(); };
+  updateActions.append(updateButton, downloadButton, releaseLink);
+  updates.append(updateStatusElement, updateActions); $('content').append(updates);
   const aids = node('div','glass account-card');
   aids.append(node('h2','','觀看體驗'));
   for (const [key, text, checked] of [
@@ -400,6 +467,39 @@ function renderAccount() {
     void show('account');
   });
   $('content').append(language);
+  const appearance = node('div','glass account-card language-settings');
+  appearance.append(node('h2','','外觀'));
+  const themeRow = node('label','','配色主題'), select = node('select');
+  for (const [value, name] of [['ocean','海洋'],['violet','紫羅蘭'],['slate','石墨']]) {
+    const option = node('option','',name); option.value = value; select.append(option);
+  }
+  select.value = preferences.colorTheme || 'ocean';
+  select.onchange = () => {
+    Desk.setPreference('colorTheme', select.value);
+    preferences.colorTheme = select.value; applyAppearance();
+    if (!preferences.accentColor) accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+  };
+  themeRow.append(select);
+  const glassRow = node('label','','液態玻璃效果'), glass = node('input');
+  glass.type = 'checkbox'; glass.checked = preferences.glass !== false;
+  glass.onchange = () => {
+    Desk.setPreference('glass', String(glass.checked));
+    preferences.glass = glass.checked; applyAppearance();
+  };
+  glassRow.append(glass);
+  const accentRow = node('label','','自訂強調色'), accent = node('input');
+  accent.type = 'color';
+  accent.value = preferences.accentColor || ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+  accent.onchange = () => {
+    Desk.setPreference('accentColor', accent.value); preferences.accentColor = accent.value; applyAppearance();
+  };
+  accentRow.append(accent);
+  const reset = node('button','action','重設強調色');
+  reset.onclick = () => {
+    Desk.setPreference('accentColor', ''); preferences.accentColor = ''; applyAppearance();
+    accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+  };
+  appearance.append(themeRow, glassRow, accentRow, reset); $('content').append(appearance);
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;
@@ -436,6 +536,7 @@ window.handleBack = () => {
 };
 Desk.getAccount();
 show('home');
+checkForUpdates();
 document.addEventListener('visibilitychange', () => {
   document.documentElement.classList.toggle('motion-paused', document.hidden);
 });

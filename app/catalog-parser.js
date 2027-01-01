@@ -86,14 +86,21 @@ function parseCatalogDocument(html, base, mode) {
   for (const el of doc.querySelectorAll('a.anime-card-block, a.theme-list-main')) {
     const url = link(el.getAttribute('href'));
     const img = el.querySelector('img[data-src], img.theme-img, .anime-blocker img');
-    const title = clean(img?.alt || text(el, '.theme-name'));
+    const title = clean(text(el, '.anime-name') || text(el, '.theme-name') ||
+      (img && !img.classList.contains('anime-clock-img') && img.alt !== 'clock_img' ? img.alt : ''));
     const cover = image(img?.getAttribute('data-src') || img?.getAttribute('src'));
     if (!url || !title || !cover || seen.has(url)) continue;
     seen.add(url);
     const meta = text(el, '.anime-episode p') || text(el, '.theme-number');
     const date = text(el, '.anime-hours') || text(el, '.theme-time');
-    const paid = !!el.querySelector('.color-paid');
-    cards.push({ url, title: title.slice(0, 160), image: cover, meta, date, paid });
+    const labels = [...el.querySelectorAll('.anime-label-block .label-edition, .label-edition')];
+    const markerText = [...el.querySelectorAll('[class*="age" i], [class*="rating" i], [data-age], [data-rating]')]
+      .flatMap(node => [node.textContent, node.getAttribute('title'), node.getAttribute('alt'),
+        node.getAttribute('data-age'), node.getAttribute('data-rating')]).join(' ');
+    const ageRestricted = /限制級|輔導級|年齡限制|18\s*\+|R\s*18/i.test(markerText);
+    const paid = !!el.querySelector('.color-paid') || labels.some(node => /付費會員/.test(clean(node.textContent)));
+    const bilingual = !!el.querySelector('.color-bilingual') || labels.some(node => /雙語|bilingual/i.test(clean(node.textContent)));
+    cards.push({ url, title: title.slice(0, 160), image: cover, meta, date, paid, bilingual, ageRestricted });
     if (cards.length >= 500) break;
   }
   return cards;

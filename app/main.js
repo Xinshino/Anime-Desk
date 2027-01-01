@@ -108,6 +108,9 @@ function snapshot() {
   return { panel, profile, membership, membershipMessage, authenticated: authReady, url: currentUrl, busy,
     languageChoice: config?.languageChoice || 'system', titleChoice: config?.titleChoice || 'system',
     uiLanguage: uiLanguage(),
+    colorTheme: config?.colorTheme || 'ocean', glass: config?.glass !== false,
+    accentColor: config?.accentColor || '',
+    canPip: isVideoPage(currentUrl),
     back: !!nav?.canGoBack(), forward: !!nav?.canGoForward(),
     plugins: config?.plugins.map(p => ({ ...p, error: pluginErrors.find(e => e.id === p.id)?.message || '' })) || [],
     plus: config?.plus ? { ...config.plus, runtime: plusRuntime, canOpenSettings: !!plusExtensionId,
@@ -156,6 +159,25 @@ function catalogUrl(value) {
   } catch {}
   return '';
 }
+async function requestPictureInPicture() {
+  if (!view || !isVideoPage(currentUrl)) throw new Error('請先開啟播放頁。');
+  const frames = view.webContents.mainFrame.framesInSubtree
+    .filter(f => !f.isDestroyed() && isOfficial(f.url));
+  for (const frame of frames) {
+    try {
+      const result = await frame.executeJavaScript(`(async () => {
+        if (document.pictureInPictureElement) return true;
+        const video = [...document.querySelectorAll('video')]
+          .filter(v => v.readyState >= 2 && v.videoWidth > 0)
+          .sort((a,b) => b.duration - a.duration)[0];
+        if (!video || !document.pictureInPictureEnabled || !video.requestPictureInPicture) return false;
+        try { await video.requestPictureInPicture(); return true; } catch { return false; }
+      })()`, true);
+      if (result) return;
+    } catch {}
+  }
+  throw new Error('目前播放器或平台不支援小窗播放。');
+}
 async function scrape(url, mode, options = {}) {
   const res = await siteSession.fetch(url, { credentials: 'include', ...options });
   // Electron's net-backed fetch may leave Response.url empty after redirects.
@@ -166,6 +188,10 @@ async function scrape(url, mode, options = {}) {
   if (html.length > (mode === 'history' ? 32 : 6) * 1024 * 1024) throw new Error('網站回應過大');
   if (html.includes('id="loginFormDiv"') && !html.includes('class="anime-title"')) {
     throw new Error('請先登入巴哈帳號。');
+  }
+  if (mode === 'schedule') {
+    return win.webContents.executeJavaScript(
+      'DeskSchedule.parse(' + JSON.stringify(html) + ')');
   }
   return win.webContents.executeJavaScript(
     '(' + parseCatalogDocument.toString() + ')(' + JSON.stringify(html) + ',' +
@@ -456,6 +482,13 @@ async function createWindow() {
   });
   wc.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    if (input.control && input.shift && input.key.toLowerCase() === 'p' && isVideoPage(wc.getURL())) {
+      event.preventDefault();
+      void requestPictureInPicture().catch(error => {
+        if (win && !win.isDestroyed()) win.webContents.send('desk:pip-error', error.message);
+      });
+      return;
+    }
     if ((input.control || input.meta) && input.key.toLowerCase() === 'l') {
       event.preventDefault(); setPanel('browse'); win.webContents.send('desk:focus-search');
     } else if ((input.control || input.meta) && input.key.toLowerCase() === 'r') {
@@ -489,6 +522,12 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
         config.languageChoice = arg.value;
       else if (arg?.key === 'titleChoice' && ['system', 'original', 'en'].includes(arg.value))
         config.titleChoice = arg.value;
+      else if (arg?.key === 'colorTheme' && ['ocean', 'violet', 'slate'].includes(arg.value))
+        config.colorTheme = arg.value;
+      else if (arg?.key === 'glass' && typeof arg.value === 'boolean')
+        config.glass = arg.value;
+      else if (arg?.key === 'accentColor' && /^(#[0-9a-f]{6})?$/i.test(arg.value))
+        config.accentColor = arg.value;
       else throw new Error('Invalid preference');
       i18n.setLanguage(uiLanguage());
       await saveConfig(); publish(); break;
@@ -512,6 +551,7 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
       break;
     case 'catalog': {
       if (arg?.kind === 'home') return await scrape(HOME, 'cards');
+      if (arg?.kind === 'schedule') return await scrape(HOME, 'schedule');
       if (arg?.kind === 'list') return await scrape(HOME + 'animeList.php', 'cards');
       if (arg?.kind === 'collection') return await scrape(PAGES.collection, 'cards');
       if (arg?.kind === 'history') return await loadViewingHistory();
@@ -533,6 +573,9 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
       const url = catalogUrl(arg);
       if (!url || !isVideoPage(url)) throw new Error('無效的播放網址');
       void navigate(url); break;
+    }
+    case 'pip': {
+      await requestPictureInPicture(); break;
     }
     case 'official-page':
       if (['collection', 'history'].includes(arg)) void navigate(PAGES[arg]);

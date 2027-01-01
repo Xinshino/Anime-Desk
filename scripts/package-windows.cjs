@@ -1,7 +1,9 @@
 const fs=require('node:fs'), path=require('node:path');
 if(process.platform!=='win32') throw Error('Windows is required');
 const root=path.resolve(__dirname,'..');
-const out=path.join(root,'dist','Anime-Desk-win');
+const folder=process.argv[2]||'Anime-Desk-win';
+if(!/^[A-Za-z0-9._-]+$/.test(folder)) throw Error('Output folder must be a simple name');
+const out=path.join(root,'dist',folder);
 if(fs.existsSync(out)) throw Error('Output already exists: '+out);
 fs.mkdirSync(out,{recursive:true});
 fs.cpSync(path.join(root,'node_modules','electron','dist'),out,{recursive:true});

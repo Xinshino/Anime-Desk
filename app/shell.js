@@ -50,6 +50,13 @@ function entry(container, name, enabled, error, toggle, remove) {
   container.append(row);
 }
 function render(s) {
+  document.documentElement.dataset.theme = s.colorTheme;
+  document.documentElement.dataset.glass = s.glass ? 'on' : 'off';
+  if (s.accentColor) document.documentElement.style.setProperty('--accent', s.accentColor);
+  else document.documentElement.style.removeProperty('--accent');
+  $('accent-color').value = s.accentColor || ({ ocean: '#48d6c5', violet: '#c5a5ff', slate: '#b7c9df' }[s.colorTheme] || '#48d6c5');
+  $('color-theme').value = s.colorTheme;
+  $('glass-enabled').checked = s.glass;
   const signature = [s.uiLanguage, s.languageChoice, s.titleChoice].join('|');
   if (signature !== localeSignature) {
     localeSignature = signature;
@@ -113,7 +120,7 @@ function render(s) {
   if (justAuthenticated) queueMicrotask(() => void loadCatalog('home'));
 }
 document.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => {
-  if (['home', 'list', 'collection', 'history'].includes(b.dataset.page)) void loadCatalog(b.dataset.page);
+  if (['home', 'list', 'collection', 'history', 'schedule'].includes(b.dataset.page)) void loadCatalog(b.dataset.page);
   else void action('page', b.dataset.page);
 }));
 document.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => action('panel', b.dataset.panel)));
@@ -131,6 +138,10 @@ for (const name of ['forward', 'reload']) $(name).addEventListener('click', () =
 });
 $('cover-toggle').addEventListener('click', () => action('cover', !state.cover));
 $('theme-toggle').addEventListener('click', () => action('theme', !state.theme));
+$('color-theme').addEventListener('change', e => action('preferences', { key: 'colorTheme', value: e.target.value }));
+$('glass-enabled').addEventListener('change', e => action('preferences', { key: 'glass', value: e.target.checked }));
+$('accent-color').addEventListener('change', e => action('preferences', { key: 'accentColor', value: e.target.value }));
+$('reset-accent').addEventListener('click', () => action('preferences', { key: 'accentColor', value: '' }));
 $('restore-plus').addEventListener('click', () => action('restore-plus'));
 $('chrome-plus').addEventListener('click', () => action('use-chrome-plus'));
 $('plus-settings').addEventListener('click', () => action('plus-settings'));
@@ -145,3 +156,4 @@ document.addEventListener('keydown', e => {
 });
 window.desk.onState(render);
 window.desk.onFocusSearch(() => { $('search').focus(); $('search').select(); });
+window.desk.onPipError(toast);

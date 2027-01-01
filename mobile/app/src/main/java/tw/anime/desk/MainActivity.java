@@ -2,10 +2,18 @@ package tw.anime.desk;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.net.Uri;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
+import android.widget.Toast;
+import android.app.PictureInPictureParams;
+import android.util.Rational;
+import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Color;
@@ -40,6 +48,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String HOME = "https://ani.gamer.com.tw/";
     private static final String LOGIN = "https://user.gamer.com.tw/login.php";
+    private static final String RELEASES_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases/latest";
+    private static final int SIGNED_UPDATE_BASELINE = 8;
     private final ExecutorService network = Executors.newFixedThreadPool(4);
     private FrameLayout root, officialLayer;
     private WebView shell, official;
@@ -52,6 +62,8 @@ public class MainActivity extends Activity {
     private String defaultAgent = "";
     private boolean desktopPlayback;
     private TextView officialTitle;
+    private TextView pipButton, fullscreenPip;
+    private boolean inPip;
     private int previousOrientation;
     private boolean orientationChanged;
     private boolean resumed;
@@ -99,7 +111,7 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(0xff101323);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (customView == null) {
+            if (customView == null && !inPip) {
                 v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             }
@@ -271,6 +283,10 @@ public class MainActivity extends Activity {
         officialTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         officialTitle.setGravity(Gravity.CENTER);
         toolbar.addView(officialTitle, new LinearLayout.LayoutParams(0, -1, 1));
+        pipButton = toolbarButton("▣", tr("小窗播放", "Picture-in-picture"), 21);
+        pipButton.setVisibility(View.GONE);
+        pipButton.setOnClickListener(v -> enterPip());
+        toolbar.addView(pipButton, new LinearLayout.LayoutParams(dp(42), dp(40)));
         TextView reload = toolbarButton("↻", "重新整理頁面", 23);
         reload.setOnClickListener(v -> official.reload());
         toolbar.addView(reload, new LinearLayout.LayoutParams(dp(42), dp(40)));
@@ -316,6 +332,7 @@ public class MainActivity extends Activity {
                     mainHandler.postDelayed(() -> checkSession(), 1000);
                 }
                 if (officialTitle != null) officialTitle.setText(videoUrl(url) ? "播放頁" : "官方頁面");
+                if (pipButton != null) pipButton.setVisibility(videoUrl(url) && pipSupported() ? View.VISIBLE : View.GONE);
                 if (showingOfficial && videoUrl(url)) {
                     if (gesturesEnabled() && !gestureSource.isEmpty()) v.evaluateJavascript(gestureSource, null);
                     startScreenCheck();
@@ -356,6 +373,13 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                if (pipSupported() && showingOfficial && videoUrl(official.getUrl())) {
+                    fullscreenPip = toolbarButton("▣", tr("小窗播放", "Picture-in-picture"), 20);
+                    fullscreenPip.setOnClickListener(v -> enterPip());
+                    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(44), dp(40), Gravity.TOP | Gravity.END);
+                    p.topMargin = dp(10); p.rightMargin = dp(10);
+                    root.addView(fullscreenPip, p);
+                }
             }
             @Override public void onHideCustomView() { hideFullscreen(false); }
         });
@@ -366,6 +390,7 @@ public class MainActivity extends Activity {
     }
     private void hideFullscreen(boolean requestExit) {
         if (customView == null) return;
+        if (fullscreenPip != null) { root.removeView(fullscreenPip); fullscreenPip = null; }
         root.removeView(customView);
         customView = null;
         WebChromeClient.CustomViewCallback callback = customCallback;
@@ -377,6 +402,27 @@ public class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         root.requestApplyInsets();
         if (requestExit && callback != null) callback.onCustomViewHidden();
+    }
+    private boolean pipSupported() {
+        return getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+    private void enterPip() {
+        if (!pipSupported() || !showingOfficial || official == null || !videoUrl(official.getUrl())) return;
+        try {
+            enterPictureInPictureMode(new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(16, 9)).build());
+        } catch (IllegalStateException | IllegalArgumentException ignored) {}
+    }
+    @Override public void onPictureInPictureModeChanged(boolean enabled, Configuration config) {
+        super.onPictureInPictureModeChanged(enabled, config);
+        inPip = enabled;
+        if (fullscreenPip != null) fullscreenPip.setVisibility(enabled ? View.GONE : View.VISIBLE);
+        if (officialLayer != null && officialLayer.getChildAt(0) instanceof LinearLayout) {
+            LinearLayout column = (LinearLayout) officialLayer.getChildAt(0);
+            column.getChildAt(0).setVisibility(enabled ? View.GONE : View.VISIBLE);
+        }
+        if (enabled) root.setPadding(0, 0, 0, 0);
+        else root.requestApplyInsets();
     }
     private void showOfficial(String url) {
         showingOfficial = true;
@@ -505,17 +551,105 @@ public class MainActivity extends Activity {
         } finally { c.disconnect(); }
     }
     public class DeskBridge {
+        @JavascriptInterface public void openReleasePage() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Xinshino/Anime-Desk/releases"))); }
+                catch (Exception ignored) { Toast.makeText(MainActivity.this, tr("無法開啟 GitHub Release。", "Could not open GitHub Releases."), Toast.LENGTH_LONG).show(); }
+            });
+        }
+        @JavascriptInterface public void checkUpdates(String requestId) {
+            if (requestId == null || !requestId.matches("[A-Za-z0-9_-]{1,80}")) return;
+            network.execute(() -> {
+                JSONObject result = new JSONObject();
+                String error = "";
+                try {
+                    android.content.pm.PackageInfo installed = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+                    HttpURLConnection c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+                    c.setConnectTimeout(12000); c.setReadTimeout(15000);
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                    c.setRequestProperty("User-Agent", "AnimeDesk/" + installed.versionName);
+                    if (c.getResponseCode() != 200) throw new Exception("GitHub 回應 " + c.getResponseCode());
+                    JSONObject release;
+                    try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[8192]; int count;
+                        while ((count = in.read(buffer)) != -1) {
+                            out.write(buffer, 0, count);
+                            if (out.size() > 2_000_000) throw new Exception("GitHub release 資料過大");
+                        }
+                        release = new JSONObject(out.toString("UTF-8"));
+                    } finally { c.disconnect(); }
+                    String tag = release.optString("tag_name", "");
+                    String version = tag.replaceFirst("^[vV]", "");
+                    String expected = "AnimeDesk-" + tag + "-Android-Standard.apk";
+                    String apkUrl = "";
+                    JSONArray assets = release.optJSONArray("assets");
+                    if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.optJSONObject(i);
+                        if (asset != null && expected.equals(asset.optString("name"))) {
+                            apkUrl = asset.optString("browser_download_url", ""); break;
+                        }
+                    }
+                    boolean fdroid = getPackageName().endsWith(".fdroid");
+                    result.put("version", version).put("tag", tag)
+                        .put("releaseUrl", release.optString("html_url", "https://github.com/Xinshino/Anime-Desk/releases"))
+                        .put("apkUrl", apkUrl).put("apkName", expected)
+                        .put("currentVersion", installed.versionName).put("currentCode", installedCode)
+                        .put("signedBaseline", SIGNED_UPDATE_BASELINE).put("fdroid", fdroid);
+                } catch (Exception e) { error = e.getMessage() == null ? "更新檢查失敗" : e.getMessage(); }
+                final String body = result.toString(), message = error;
+                runOnUiThread(() -> {
+                    if (shell == null || isFinishing() || isDestroyed()) return;
+                    shell.evaluateJavascript("window.updateCheckResult&&window.updateCheckResult(" +
+                        JSONObject.quote(requestId) + "," + JSONObject.quote(body) + "," + JSONObject.quote(message) + ")", null);
+                });
+            });
+        }
+        @JavascriptInterface public void downloadUpdate(String url, String filename) {
+            if (url == null || filename == null || !url.startsWith("https://github.com/Xinshino/Anime-Desk/releases/download/") ||
+                !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+-Android-Standard\\.apk")) return;
+            runOnUiThread(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())));
+                        Toast.makeText(MainActivity.this, tr("允許安裝未知應用程式後，回到帳號頁再按下載。", "Allow installs from this source, then return and tap Download again."), Toast.LENGTH_LONG).show();
+                    } catch (Exception e) { Toast.makeText(MainActivity.this, tr("無法開啟安裝權限設定。", "Could not open install permission settings."), Toast.LENGTH_LONG).show(); }
+                    return;
+                }
+                try {
+                    DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
+                        .setTitle(filename).setDescription(tr("Anime Desk 更新 APK", "Anime Desk update APK"))
+                        .setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
+                    manager.enqueue(request);
+                    Toast.makeText(MainActivity.this, tr("已開始下載；完成後點通知安裝。", "Download started. Tap its notification to install when complete."), Toast.LENGTH_LONG).show();
+                } catch (Exception e) { Toast.makeText(MainActivity.this, tr("無法開始下載更新。", "Could not start the update download."), Toast.LENGTH_LONG).show(); }
+            });
+        }
         @JavascriptInterface public String getPreferences() {
             android.content.SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
             try {
                 return new JSONObject().put("languageChoice", p.getString("languageChoice", "system"))
                     .put("titleChoice", p.getString("titleChoice", "system"))
+                    .put("colorTheme", p.getString("colorTheme", "ocean"))
+                    .put("accentColor", p.getString("accentColor", ""))
+                    .put("glass", p.getBoolean("glass", true))
                     .put("uiLanguage", uiLanguage()).toString();
             } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public void setPreference(String key, String value) {
             boolean valid = ("languageChoice".equals(key) && ("system".equals(value) || "en".equals(value) || "zh-Hant".equals(value)))
                 || ("titleChoice".equals(key) && ("system".equals(value) || "original".equals(value) || "en".equals(value)));
+            if ("glass".equals(key) && ("true".equals(value) || "false".equals(value))) {
+                getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(key, Boolean.parseBoolean(value)).apply();
+                return;
+            }
+            valid |= "colorTheme".equals(key) && ("ocean".equals(value) || "violet".equals(value) || "slate".equals(value));
+            valid |= "accentColor".equals(key) && (value.isEmpty() || value.matches("#[0-9a-fA-F]{6}"));
             if (valid) getSharedPreferences("settings", MODE_PRIVATE).edit().putString(key, value).commit();
         }
         @JavascriptInterface public void open(String url) {
@@ -554,6 +688,7 @@ public class MainActivity extends Activity {
                     String address;
                     switch (kind) {
                         case "home": address = HOME; break;
+                        case "schedule": address = HOME; break;
                         case "list": address = HOME + "animeList.php"; break;
                         case "history": address = HOME + "viewList.php"; break;
                         case "collection": address = HOME + "mygather.php"; break;

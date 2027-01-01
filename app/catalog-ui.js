@@ -131,7 +131,7 @@ async function loadCatalog(kind, query = '') {
   const request = ++catalogRequest;
   await action('panel', 'catalog');
   if (request !== catalogRequest) return;
-  const labels = { home: '本季動畫', list: '探索動畫', collection: '我的動畫', history: '觀看紀錄', search: '搜尋結果' };
+  const labels = { home: '本季動畫', list: '探索動畫', collection: '我的動畫', history: '觀看紀錄', schedule: '新番日曆', search: '搜尋結果' };
   $('catalog-title').textContent = kind === 'search' ? '搜尋結果 · ' + query : labels[kind];
   $('catalog-kicker').textContent = kind === 'home' ? 'DISCOVER' : 'ANIME LIBRARY';
   $('hero').hidden = true;
@@ -139,7 +139,7 @@ async function loadCatalog(kind, query = '') {
   $('official-list').hidden = !['collection', 'history'].includes(kind);
   $('catalog-grid').replaceChildren();
   historyObserver?.disconnect();
-  $('catalog-grid').classList.remove('history-grid');
+  $('catalog-grid').classList.remove('history-grid', 'schedule-container');
   $('catalog-message').textContent = '正在取得動畫資料…';
   if (['collection', 'history'].includes(kind) && state?.profile.state !== 'user') {
     $('catalog-message').textContent = '登入巴哈帳號後即可查看。';
@@ -159,6 +159,11 @@ async function loadCatalog(kind, query = '') {
       $('hero').hidden = false;
     }
     const grid = $('catalog-grid');
+    if (kind === 'schedule') {
+      grid.classList.add('schedule-container');
+      DeskSchedule.render(grid, cards, card => void openDetail(card), (el, title) => DeskTitles.attach(el, title, titleRequest));
+      return;
+    }
     if (kind === 'history') { renderHistory(cards, grid); return; }
     for (const card of cards) {
       const b = document.createElement('button');
@@ -172,9 +177,12 @@ async function loadCatalog(kind, query = '') {
         img.addEventListener('error', () => img.remove(), { once: true });
         picture.append(img);
       }
-      if (card.paid) {
-        const badge = document.createElement('span');
-        badge.className = 'paid-label'; badge.textContent = '付費'; picture.append(badge);
+      if (card.paid || card.ageRestricted || card.bilingual) {
+        const badges = document.createElement('span'); badges.className = 'card-badges';
+        if (card.ageRestricted) { const badge = document.createElement('span'); badge.className = 'card-badge age'; badge.textContent = '年齡限制'; badges.append(badge); }
+        if (card.paid) { const badge = document.createElement('span'); badge.className = 'card-badge paid'; badge.textContent = '付費會員'; badges.append(badge); }
+        if (card.bilingual) { const badge = document.createElement('span'); badge.className = 'card-badge bilingual'; badge.textContent = '雙語'; badges.append(badge); }
+        picture.append(badges);
       }
       const title = document.createElement('strong'); title.textContent = card.title;
       const meta = document.createElement('small'); meta.textContent = [card.meta, card.date].filter(Boolean).join(' · ');
@@ -183,15 +191,18 @@ async function loadCatalog(kind, query = '') {
       grid.append(b);
       DeskTitles.attach(title, card.title, titleRequest);
     }
-  } catch {
+  } catch (error) {
     if (request !== catalogRequest) return;
     $('catalog-message').textContent = kind === 'history'
       ? '無法取得觀看紀錄，請確認巴哈登入狀態與網路後重試。' : '無法取得動畫資料。';
+    if (kind === 'schedule' && error?.message) $('catalog-message').textContent += ' (' + error.message + ')';
     $('catalog-message').append(makeButton('重試', 'secondary', () => loadCatalog(kind, query)));
   }
 }
 async function openDetail(card) {
   const request = ++detailRequest;
+  await action('panel', 'detail');
+  if (request !== detailRequest) return;
   toast('正在取得作品資料…');
   try {
     const d = await window.desk.action('detail', card.url);

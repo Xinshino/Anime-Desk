@@ -33,6 +33,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .poster:after{content:"▶";position:absolute;bottom:9px;right:9px;display:grid;place-items:center;
   width:30px;height:30px;border-radius:50%;color:white;background:#1022369c;border:1px solid #ffffff55}
 .card b{display:block;margin:8px 1px 2px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.card-badges{position:absolute;left:7px;bottom:7px;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}.card-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;font-size:11px;line-height:1.25;color:#fff;background:#24344bdc;border:1px solid #ffffff30;backdrop-filter:blur(8px)}.card-badge.age{background:#a92f32e8;border-color:#ffb7a666}.card-badge.paid{background:#bd6727e8;border-color:#ffd29b66}.card-badge.bilingual{background:#8850a9e8;border-color:#e0b9ff66}
 .card small{display:block;color:var(--muted);font-size:12px;margin:2px 1px}
 .card .episode{color:var(--accent)}details{font-size:12px;color:var(--muted);margin-top:6px}
 summary{cursor:pointer;padding:4px 0}.other{display:block;text-align:left;width:100%;padding:7px 2px;border-bottom:1px solid var(--line)}
@@ -45,6 +46,7 @@ nav button.active{color:#a4ffeb;background:linear-gradient(145deg,#63e8d739,#5da
 nav svg{width:22px;height:22px}
 #message{color:var(--muted);text-align:center;padding:15px 0}#message:empty{display:none}
 .action,.account-card{border-radius:20px;padding:16px;margin:12px 0}.action{color:var(--accent);border:1px solid var(--line)}
+.update-actions{display:flex;gap:8px;flex-wrap:wrap}.update-actions .action{margin:0;text-decoration:none}
 .plus-toggle{display:flex;align-items:center;gap:10px}.plus-toggle input{accent-color:#56d9c9;width:20px;height:20px}
 .account-card .plus-toggle{margin:8px 0}
 @media(min-width:600px){main{padding-left:32px;padding-right:32px}.grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}}
@@ -101,3 +103,19 @@ html.motion-paused *,html.motion-paused *:before,html.motion-paused *:after{anim
 .language-settings label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .language-settings select { color: #eef6ff; background: #26334a; border: 1px solid #52657d;
   border-radius: 12px; padding: 10px; font: inherit; max-width: 65%; }
+
+:root[data-theme=violet]{--bg:#171126;--accent:#d0b1ff;--muted:#b9adcf;--line:#d2b8ff35}
+:root[data-theme=violet] body{background:radial-gradient(ellipse at 10% 0%,#463361,transparent 45%),var(--bg)}
+:root[data-theme=slate]{--bg:#171e28;--accent:#b6cce4;--muted:#aab7c6;--line:#b5cbe035}
+:root[data-theme=slate] body{background:radial-gradient(ellipse at 10% 0%,#344353,transparent 45%),var(--bg)}
+:root[data-glass=off] .glass{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+:root[data-glass=off] nav:before,:root[data-glass=off] nav:after{display:none}
+nav:has(button.active){--tab:0}
+nav:has(button[data-page=home].active):before{transform:translateX(0)}
+nav:has(button[data-page=list].active):before{transform:translateX(100%)}
+nav:has(button[data-page=schedule].active):before{transform:translateX(200%)}
+nav:has(button[data-page=collection].active):before{transform:translateX(300%)}
+nav:has(button[data-page=history].active):before{transform:translateX(400%)}
+nav:has(button[data-page=account].active):before{transform:translateX(500%)}
+nav:before{width:calc((100% - 12px)/6)}
+nav button{font-size:10px}
