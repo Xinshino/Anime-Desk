@@ -48,6 +48,7 @@ function entry(container, name, enabled, error, toggle, remove) {
   container.append(row);
 }
 function render(s) {
+  const justAuthenticated = s.authenticated && !state?.authenticated;
   state = s;
   const user = s.profile.state === 'user';
   const member = s.membership === 'paid' ? '付費會員' : s.membership === 'free' ? '非付費會員' : '狀態未知';
@@ -64,7 +65,7 @@ function render(s) {
   $('forward').disabled = s.panel !== 'browse' || !s.forward;
   $('connection-text').textContent = s.busy ? '載入中' : '動畫瘋網站';
   $('welcome').hidden = true;
-  $('catalog-panel').hidden = s.panel !== 'catalog';
+  $('catalog-panel').hidden = !s.authenticated || s.panel !== 'catalog';
   $('detail-panel').hidden = s.panel !== 'detail';
   $('plugins-panel').hidden = s.panel !== 'plugins';
   $('account-panel').hidden = s.panel !== 'account';
@@ -95,6 +96,7 @@ function render(s) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('selected',
     b.dataset.panel ? s.panel === b.dataset.panel :
       ['catalog', 'detail'].includes(s.panel) && b.dataset.page === catalogKind));
+  if (justAuthenticated) queueMicrotask(() => void loadCatalog('home'));
 }
 document.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => {
   if (['home', 'list', 'collection', 'history'].includes(b.dataset.page)) void loadCatalog(b.dataset.page);

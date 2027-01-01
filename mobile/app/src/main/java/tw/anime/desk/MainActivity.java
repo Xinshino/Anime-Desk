@@ -1,6 +1,7 @@
 package tw.anime.desk;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.net.Uri;
 import android.content.Intent;
@@ -52,6 +53,16 @@ public class MainActivity extends Activity {
     private int previousOrientation;
     private boolean orientationChanged;
     private boolean resumed;
+    private volatile boolean authReady;
+    private boolean authStarted, authChecking, loginFlow, authDialog, shellStarted;
+    private static final int CONSENT_VERSION = 1;
+    private final Runnable authPoll = new Runnable() {
+        @Override public void run() {
+            if (!resumed || !authStarted) return;
+            checkSession();
+            mainHandler.postDelayed(this, 30000);
+        }
+    };
     private String gestureSource = "";
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable screenCheck = new Runnable() {
@@ -94,10 +105,92 @@ public class MainActivity extends Activity {
         });
         shell.addJavascriptInterface(new DeskBridge(), "Desk");
         root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        shell.setVisibility(View.GONE);
         createOfficial();
-        shell.loadUrl("file:///android_asset/index.html");
+        if (getSharedPreferences("settings", MODE_PRIVATE).getInt("consentVersion", 0) == CONSENT_VERSION) {
+            startAuth();
+        } else {
+            new AlertDialog.Builder(this)
+                .setTitle("使用前請閱讀免責聲明")
+                .setMessage("Anime Desk 是獨立開發的非官方客戶端，與巴哈姆特及動畫瘋無隸屬、合作或背書關係。動畫瘋的商標、影音及圖片權利屬各權利人。\n\n"
+                    + "動畫瘋·Plus 為第三方插件，權利屬原作者。功能與相容性不受本專案保證，請自行確認使用與散布授權。\n\n"
+                    + "登入與播放由官方網站提供。使用時請遵守網站服務條款及所在地法律。軟體依現況提供，此聲明無法免除依法應負的責任。")
+                .setCancelable(false)
+                .setPositiveButton("確定並繼續", (d, w) -> {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("consentVersion", CONSENT_VERSION).apply();
+                    startAuth();
+                })
+                .setNegativeButton("離開", (d, w) -> finish())
+                .show();
+        }
+    }
+
+    private void startAuth() {
+        authStarted = true;
+        checkSession();
+        mainHandler.removeCallbacks(authPoll);
+        mainHandler.postDelayed(authPoll, 30000);
+    }
+    private void checkSession() {
+        if (!authStarted || authChecking || authDialog || isFinishing() || isDestroyed()) return;
         String cookies = CookieManager.getInstance().getCookie(HOME);
-        if (cookies != null && cookies.contains("BAHAID=")) official.loadUrl(HOME);
+        if (cookies == null || !cookies.contains("BAHAID=")) {
+            sessionResult("guest");
+            return;
+        }
+        authChecking = true;
+        network.execute(() -> {
+            String status = "unknown";
+            try {
+                JSONObject body = new JSONObject(fetch("https://api.gamer.com.tw/anime/v3/history.php?page=1"));
+                JSONObject error = body.optJSONObject("error"), data = body.optJSONObject("data");
+                if (error != null && ("NO_LOGIN".equals(error.optString("status")) || error.optInt("code") == 401)) status = "guest";
+                else if (error == null && data != null && data.optJSONArray("history") != null) status = "authenticated";
+            } catch (Exception e) {
+                if ("網站回應 401".equals(e.getMessage())) status = "guest";
+            }
+            final String result = status;
+            runOnUiThread(() -> {
+                authChecking = false;
+                if (!isFinishing() && !isDestroyed()) sessionResult(result);
+            });
+        });
+    }
+    private void sessionResult(String status) {
+        if ("authenticated".equals(status)) {
+            boolean first = !authReady, returning = loginFlow;
+            authReady = true; loginFlow = false;
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("authenticatedBefore", true).apply();
+            if (first) {
+                shell.setVisibility(View.VISIBLE);
+                if (!shellStarted) { shellStarted = true; shell.loadUrl("file:///android_asset/index.html"); }
+                if (returning) closeOfficial(); else official.loadUrl(HOME);
+            }
+        } else if ("guest".equals(status)) {
+            authReady = false;
+            account = new JSONObject();
+            shell.setVisibility(View.GONE);
+            if (!loginFlow) showLoginRequired();
+        } else if (!authReady && !loginFlow && !authDialog) {
+            authDialog = true;
+            new AlertDialog.Builder(this).setTitle("無法確認登入狀態")
+                .setMessage("目前無法連線確認帳號。")
+                .setCancelable(false)
+                .setPositiveButton("重試", (d, w) -> { authDialog = false; checkSession(); })
+                .setNegativeButton("離開", (d, w) -> finish()).show();
+        }
+    }
+    private void showLoginRequired() {
+        if (authDialog || isFinishing()) return;
+        authDialog = true;
+        boolean previous = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("authenticatedBefore", false);
+        new AlertDialog.Builder(this).setTitle("需要登入動畫瘋")
+            .setMessage(previous ? "登入已失效，請重新登入。" : "請先登入巴哈姆特動畫瘋帳號。登入將透過官方頁面進行。")
+            .setCancelable(false)
+            .setPositiveButton("前往官方登入", (d, w) -> {
+                authDialog = false; loginFlow = true; showOfficial(LOGIN);
+            })
+            .setNegativeButton("離開", (d, w) -> finish()).show();
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -208,6 +301,9 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageFinished(WebView v, String url) {
+                if (authStarted && loginFlow && url != null && url.startsWith("https://")) {
+                    mainHandler.postDelayed(() -> checkSession(), 1000);
+                }
                 if (officialTitle != null) officialTitle.setText(videoUrl(url) ? "播放頁" : "官方頁面");
                 if (showingOfficial && videoUrl(url)) {
                     if (gesturesEnabled() && !gestureSource.isEmpty()) v.evaluateJavascript(gestureSource, null);
@@ -300,6 +396,11 @@ public class MainActivity extends Activity {
         official.getSettings().setUserAgentString(agent);
     }
     private void closeOfficial() {
+        if (authStarted && !authReady) {
+            loginFlow = false;
+            showLoginRequired();
+            return;
+        }
         stopScreenCheck();
         hideFullscreen(true);
         showingOfficial = false;
@@ -367,6 +468,7 @@ public class MainActivity extends Activity {
     }
     public class DeskBridge {
         @JavascriptInterface public void open(String url) {
+            if (!authReady) return;
             if ("login".equals(url)) runOnUiThread(() -> showOfficial(LOGIN));
             else if ("account".equals(url)) runOnUiThread(() -> {
                 String id = account.optString("id", "");
@@ -387,6 +489,10 @@ public class MainActivity extends Activity {
             getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(key, enabled).apply();
         }
         @JavascriptInterface public void request(int id, String kind, String arg) {
+            if (!authReady) {
+                runOnUiThread(() -> deliver(id, "", "請先登入動畫瘋帳號", 0));
+                return;
+            }
             network.execute(() -> {
                 String result = "", error = "";
                 try {
@@ -424,6 +530,7 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        mainHandler.removeCallbacks(authPoll);
         stopScreenCheck();
         network.shutdownNow();
         if (official != null) official.destroy();
@@ -438,6 +545,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (authStarted) {
+            mainHandler.removeCallbacks(authPoll);
+            mainHandler.post(authPoll);
+        }
         if (showingOfficial && official != null && videoUrl(official.getUrl())) startScreenCheck();
     }
 }

@@ -9,6 +9,7 @@ const { parseCatalogDocument } = require('./catalog-parser');
 const { progressKey, validProgress, historyCheckpoints } = require('./history-progress');
 const { managePlayerFullscreen } = require('./player-fullscreen');
 const { buildPlusBootstrap } = require('./plus-runtime');
+const { CONSENT_VERSION, DISCLAIMER_TITLE, DISCLAIMER, classifySessionResponse } = require('./session-policy');
 
 app.setName('Anime Desk');
 let win, view, siteSession, config, configFile, pluginDir;
@@ -20,6 +21,7 @@ let plusExtensionId = '';
 let membershipMessage = '';
 let playerFullscreen;
 let progressFile, progress = {}, progressWrite = Promise.resolve(), lastProgressWrite = 0;
+let authReady = false, authChecking = false, loginFlow = false, authDialog = false;
 const coverCache = new Map();
 const shellFile = path.join(__dirname, 'shell.html');
 const shellUrl = pathToFileURL(shellFile).href;
@@ -30,9 +32,78 @@ async function saveConfig() {
   await fs.writeFile(tmp, JSON.stringify(config, null, 2));
   await fs.rename(tmp, configFile);
 }
+async function acceptDisclaimer() {
+  if (config.consentVersion === CONSENT_VERSION) return true;
+  const result = await dialog.showMessageBox({
+    type: 'info', title: DISCLAIMER_TITLE, message: DISCLAIMER_TITLE, detail: DISCLAIMER,
+    buttons: ['確定並繼續', '離開'], defaultId: 0, cancelId: 1, noLink: true
+  });
+  if (result.response !== 0) return false;
+  config.consentVersion = CONSENT_VERSION;
+  await saveConfig();
+  return true;
+}
+async function requireLogin() {
+  if (!win || win.isDestroyed() || authDialog || loginFlow) return;
+  authDialog = true;
+  try {
+    const result = await dialog.showMessageBox(win, {
+      type: 'info', title: '需要登入動畫瘋',
+      message: config.authenticatedBefore ? '登入已失效，請重新登入。' : '請先登入巴哈姆特動畫瘋帳號。',
+      detail: '登入將透過巴哈姆特官方頁面進行。',
+      buttons: ['前往官方登入', '離開程式'], defaultId: 0, cancelId: 1, noLink: true
+    });
+    if (result.response !== 0) { app.quit(); return; }
+    loginFlow = true;
+    await navigate(PAGES.login);
+  } finally { authDialog = false; }
+}
+async function checkAuth() {
+  if (!siteSession || !win || authChecking || authDialog) return;
+  authChecking = true;
+  try {
+    const cookies = await siteSession.cookies.get({ url: HOME, name: 'BAHAID' });
+    let status = cookies.length ? 'unknown' : 'guest';
+    if (cookies.length) {
+      try {
+        const response = await siteSession.fetch('https://api.gamer.com.tw/anime/v3/history.php?page=1', {
+          credentials: 'include', signal: AbortSignal.timeout(10000)
+        });
+        if (response.status === 401) status = 'guest';
+        else if (response.ok) status = classifySessionResponse(await response.json());
+      } catch {}
+    }
+    if (status === 'authenticated') {
+      const returning = loginFlow;
+      authReady = true; loginFlow = false;
+      if (!config.authenticatedBefore) { config.authenticatedBefore = true; await saveConfig(); }
+      if (returning && view) {
+        setPanel('catalog');
+        void view.webContents.loadURL(HOME).catch(() => {});
+      }
+      publish();
+      void refreshProfile();
+    } else if (status === 'guest') {
+      authReady = false;
+      profile = { state: 'guest' }; membership = 'unknown'; membershipMessage = '';
+      publish();
+      await requireLogin();
+    } else if (!authReady && !loginFlow && win && !win.isDestroyed()) {
+      authDialog = true;
+      try {
+        const result = await dialog.showMessageBox(win, {
+          type: 'warning', title: '無法確認登入狀態', message: '目前無法連線確認帳號。',
+          buttons: ['重試', '離開程式'], defaultId: 0, cancelId: 1, noLink: true
+        });
+        if (result.response !== 0) app.quit();
+        else setTimeout(() => void checkAuth(), 100);
+      } finally { authDialog = false; }
+    }
+  } catch {} finally { authChecking = false; }
+}
 function snapshot() {
   const nav = view?.webContents.navigationHistory;
-  return { panel, profile, membership, membershipMessage, url: currentUrl, busy,
+  return { panel, profile, membership, membershipMessage, authenticated: authReady, url: currentUrl, busy,
     back: !!nav?.canGoBack(), forward: !!nav?.canGoForward(),
     plugins: config?.plugins.map(p => ({ ...p, error: pluginErrors.find(e => e.id === p.id)?.message || '' })) || [],
     plus: config?.plus ? { ...config.plus, runtime: plusRuntime, canOpenSettings: !!plusExtensionId,
@@ -392,7 +463,8 @@ async function createWindow() {
   await win.loadFile(shellFile);
   publish();
   // Keep the official page alive for the shared login session while the catalog is shown.
-  await wc.loadURL(HOME).catch(() => {});
+  void wc.loadURL(HOME).catch(() => {});
+  void checkAuth();
 }
 
 function trusted(event) {
@@ -400,6 +472,9 @@ function trusted(event) {
 }
 ipcMain.handle('desk:action', async (event, action, arg) => {
   if (!trusted(event)) throw new Error('Untrusted sender');
+  if (!authReady && action !== 'state' && !(action === 'page' && arg === 'login')) {
+    throw new Error('請先完成動畫瘋帳號登入。');
+  }
   switch (action) {
     case 'state': break;
     case 'panel': if (['browse', 'catalog', 'detail', 'plugins', 'account'].includes(arg)) setPanel(arg); break;
@@ -530,6 +605,7 @@ app.whenReady().then(async () => {
   try { config = JSON.parse(await fs.readFile(configFile, 'utf8')); }
   catch { config = { cover: true, plugins: [], plus: null }; }
   if (!Array.isArray(config.plugins)) config.plugins = [];
+  if (!await acceptDisclaimer()) { app.quit(); return; }
   // Add the supplied script to existing installations once, preserving later choices.
   if (!config.plusInitialized) {
     const source = await fs.readFile(path.join(__dirname, '..', 'assets', 'plus', 'plus.user.js'), 'utf8');
@@ -556,10 +632,13 @@ app.whenReady().then(async () => {
   await createWindow();
   const timer = setInterval(() => void refreshProfile(), 5000);
   timer.unref();
+  const authTimer = setInterval(() => void checkAuth(), 30000);
+  authTimer.unref();
   const playbackTimer = setInterval(() => void samplePlayback(), 5000);
   playbackTimer.unref();
   siteSession.cookies.on('changed', (_event, cookie, _cause, removed) => {
     if (cookie.name !== 'BAHAID' || !cookie.domain.endsWith('gamer.com.tw')) return;
+    setTimeout(() => void checkAuth(), 1000);
     if (removed) { profile = { state: 'guest' }; membership = 'unknown'; membershipMessage = ''; publish(); }
     if (!removed && view && !view.webContents.getURL().startsWith(HOME)) {
       setTimeout(() => { if (view) void navigate(HOME); }, 1000);

@@ -211,4 +211,4 @@ $('hero-open').addEventListener('click', () => { if (heroCard) void openDetail(h
 $('more-list').addEventListener('click', () => void loadCatalog('list'));
 $('detail-back').addEventListener('click', () => void action('panel', 'catalog'));
 $('official-list').addEventListener('click', () => action('official-page', catalogKind));
-void action('state').then(() => loadCatalog('home'));
+void action('state');
