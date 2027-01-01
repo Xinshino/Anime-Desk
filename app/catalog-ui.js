@@ -2,6 +2,7 @@ let catalogKind = 'home', keyword = '', catalogRequest = 0, detailRequest = 0, h
 let historyObserver;
 const coverJobs = [];
 let activeCovers = 0;
+const titleRequest = title => window.desk.action('title-search', title);
 
 function queueHistoryCover(img, card) {
   coverJobs.push({ img, card });
@@ -119,6 +120,7 @@ function renderHistory(cards, grid) {
       group.append(details);
     }
     grid.append(group);
+    DeskTitles.attach(name, title, titleRequest);
     // Observe the visible poster. A hidden image has no layout rectangle.
     historyObserver.observe(poster);
   }
@@ -152,6 +154,7 @@ async function loadCatalog(kind, query = '') {
       heroCard = cards[0];
       $('hero-image').src = heroCard.image;
       $('hero-title').textContent = heroCard.title;
+      DeskTitles.attach($('hero-title'), heroCard.title, titleRequest);
       $('hero-meta').textContent = [heroCard.meta, heroCard.date, heroCard.paid ? '付費會員限定' : ''].filter(Boolean).join(' · ');
       $('hero').hidden = false;
     }
@@ -178,6 +181,7 @@ async function loadCatalog(kind, query = '') {
       b.append(picture, title, meta);
       b.addEventListener('click', () => void openDetail(card));
       grid.append(b);
+      DeskTitles.attach(title, card.title, titleRequest);
     }
   } catch {
     if (request !== catalogRequest) return;
@@ -194,6 +198,7 @@ async function openDetail(card) {
     if (request !== detailRequest) return;
     $('toast').hidden = true;
     $('detail-title').textContent = d.title || card.title;
+    DeskTitles.attach($('detail-title'), d.title || card.title, titleRequest);
     $('detail-image').src = d.image || card.image;
     $('detail-description').textContent = d.description || '網站尚未提供作品介紹。';
     $('detail-facts').replaceChildren();

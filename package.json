@@ -11,5 +11,8 @@
   "license": "MIT",
   "devDependencies": {
     "electron": "^45.8.3"
+  },
+  "dependencies": {
+    "opencc-js": "^1.4.2"
   }
 }

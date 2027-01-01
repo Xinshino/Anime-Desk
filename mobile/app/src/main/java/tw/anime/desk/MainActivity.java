@@ -26,12 +26,14 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -55,6 +57,15 @@ public class MainActivity extends Activity {
     private boolean resumed;
     private volatile boolean authReady;
     private boolean authStarted, authChecking, loginFlow, authDialog, shellStarted;
+    private String uiLanguage() {
+        String choice = getSharedPreferences("settings", MODE_PRIVATE).getString("languageChoice", "system");
+        if ("en".equals(choice) || "zh-Hant".equals(choice)) return choice;
+        return Locale.getDefault().getLanguage().toLowerCase(Locale.ROOT)
+            .matches("zh|cmn|yue|wuu|hak|nan|gan|hsn") ? "zh-Hant" : "en";
+    }
+    private String tr(String chinese, String english) {
+        return "en".equals(uiLanguage()) ? english : chinese;
+    }
     private static final int CONSENT_VERSION = 1;
     private final Runnable authPoll = new Runnable() {
         @Override public void run() {
@@ -111,16 +122,19 @@ public class MainActivity extends Activity {
             startAuth();
         } else {
             new AlertDialog.Builder(this)
-                .setTitle("使用前請閱讀免責聲明")
-                .setMessage("Anime Desk 是獨立開發的非官方客戶端，與巴哈姆特及動畫瘋無隸屬、合作或背書關係。動畫瘋的商標、影音及圖片權利屬各權利人。\n\n"
+                .setTitle(tr("使用前請閱讀免責聲明", "Please read the disclaimer"))
+                .setMessage(tr("Anime Desk 是獨立開發的非官方客戶端，與巴哈姆特及動畫瘋無隸屬、合作或背書關係。動畫瘋的商標、影音及圖片權利屬各權利人。\n\n"
                     + (EditionPlus.available() ? "動畫瘋·Plus 為第三方插件，權利屬原作者。功能與相容性不受本專案保證，請自行確認使用與散布授權。\n\n" : "")
-                    + "登入與播放由官方網站提供。使用時請遵守網站服務條款及所在地法律。軟體依現況提供，此聲明無法免除依法應負的責任。")
+                    + "登入與播放由官方網站提供。使用時請遵守網站服務條款及所在地法律。軟體依現況提供，此聲明無法免除依法應負的責任。",
+                    "Anime Desk is an independent, unofficial client and is not affiliated with Bahamut Anime. Trademarks, video and images belong to their respective owners.\n\n"
+                    + (EditionPlus.available() ? "Anime Plus is a third-party extension. Check its license before use or redistribution.\n\n" : "")
+                    + "Sign-in and playback use the official website. Follow its terms and applicable laws. The software is provided as is. This notice does not exclude legal liability."))
                 .setCancelable(false)
-                .setPositiveButton("確定並繼續", (d, w) -> {
+                .setPositiveButton(tr("確定並繼續", "Accept and continue"), (d, w) -> {
                     getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("consentVersion", CONSENT_VERSION).apply();
                     startAuth();
                 })
-                .setNegativeButton("離開", (d, w) -> finish())
+                .setNegativeButton(tr("離開", "Exit"), (d, w) -> finish())
                 .show();
         }
     }
@@ -173,24 +187,25 @@ public class MainActivity extends Activity {
             if (!loginFlow) showLoginRequired();
         } else if (!authReady && !loginFlow && !authDialog) {
             authDialog = true;
-            new AlertDialog.Builder(this).setTitle("無法確認登入狀態")
-                .setMessage("目前無法連線確認帳號。")
+            new AlertDialog.Builder(this).setTitle(tr("無法確認登入狀態", "Unable to verify sign-in"))
+                .setMessage(tr("目前無法連線確認帳號。", "Unable to connect to verify your account."))
                 .setCancelable(false)
-                .setPositiveButton("重試", (d, w) -> { authDialog = false; checkSession(); })
-                .setNegativeButton("離開", (d, w) -> finish()).show();
+                .setPositiveButton(tr("重試", "Retry"), (d, w) -> { authDialog = false; checkSession(); })
+                .setNegativeButton(tr("離開", "Exit"), (d, w) -> finish()).show();
         }
     }
     private void showLoginRequired() {
         if (authDialog || isFinishing()) return;
         authDialog = true;
         boolean previous = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("authenticatedBefore", false);
-        new AlertDialog.Builder(this).setTitle("需要登入動畫瘋")
-            .setMessage(previous ? "登入已失效，請重新登入。" : "請先登入巴哈姆特動畫瘋帳號。登入將透過官方頁面進行。")
+        new AlertDialog.Builder(this).setTitle(tr("需要登入動畫瘋", "Bahamut Anime sign-in required"))
+            .setMessage(previous ? tr("登入已失效，請重新登入。", "Your session expired. Please sign in again.")
+                : tr("請先登入巴哈姆特動畫瘋帳號。登入將透過官方頁面進行。", "Please sign in on the official Bahamut Anime website."))
             .setCancelable(false)
-            .setPositiveButton("前往官方登入", (d, w) -> {
+            .setPositiveButton(tr("前往官方登入", "Official sign-in"), (d, w) -> {
                 authDialog = false; loginFlow = true; showOfficial(LOGIN);
             })
-            .setNegativeButton("離開", (d, w) -> finish()).show();
+            .setNegativeButton(tr("離開", "Exit"), (d, w) -> finish()).show();
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -456,7 +471,53 @@ public class MainActivity extends Activity {
         }
         throw new Exception("網站重新導向次數過多");
     }
+    private String lookupTitle(String title) throws Exception {
+        title = title.trim();
+        if (title.isEmpty() || title.length() > 160) return "";
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.bgm.tv/v0/search/subjects").openConnection();
+        try {
+            c.setConnectTimeout(12000); c.setReadTimeout(12000);
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("User-Agent", "AnimeDesk/0.3 (https://github.com/Xinshino/Anime-Desk)");
+            JSONObject query = new JSONObject().put("keyword", title)
+                .put("filter", new JSONObject().put("type", new JSONArray().put(2))).put("limit", 8);
+            try (java.io.OutputStream out = c.getOutputStream()) {
+                out.write(query.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            if (c.getResponseCode() != 200) throw new Exception("Title lookup unavailable");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buffer = new byte[8192]; int n;
+                while ((n = in.read(buffer)) != -1) {
+                    bytes.write(buffer, 0, n);
+                    if (bytes.size() > 4000000) throw new Exception("Title response too large");
+                }
+            }
+            JSONArray data = new JSONObject(bytes.toString("UTF-8")).optJSONArray("data");
+            JSONArray reduced = new JSONArray();
+            if (data != null) for (int i = 0; i < data.length(); i++) {
+                JSONObject item = data.optJSONObject(i);
+                if (item != null) reduced.put(new JSONObject().put("name", item.optString("name"))
+                    .put("name_cn", item.optString("name_cn")).put("infobox", item.optJSONArray("infobox")));
+            }
+            return new JSONObject().put("data", reduced).toString();
+        } finally { c.disconnect(); }
+    }
     public class DeskBridge {
+        @JavascriptInterface public String getPreferences() {
+            android.content.SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
+            try {
+                return new JSONObject().put("languageChoice", p.getString("languageChoice", "system"))
+                    .put("titleChoice", p.getString("titleChoice", "system"))
+                    .put("uiLanguage", uiLanguage()).toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void setPreference(String key, String value) {
+            boolean valid = ("languageChoice".equals(key) && ("system".equals(value) || "en".equals(value) || "zh-Hant".equals(value)))
+                || ("titleChoice".equals(key) && ("system".equals(value) || "original".equals(value) || "en".equals(value)));
+            if (valid) getSharedPreferences("settings", MODE_PRIVATE).edit().putString(key, value).commit();
+        }
         @JavascriptInterface public void open(String url) {
             if (!authReady) return;
             if ("login".equals(url)) runOnUiThread(() -> showOfficial(LOGIN));
@@ -487,6 +548,9 @@ public class MainActivity extends Activity {
             network.execute(() -> {
                 String result = "", error = "";
                 try {
+                    if ("title-search".equals(kind)) {
+                        result = lookupTitle(arg);
+                    } else {
                     String address;
                     switch (kind) {
                         case "home": address = HOME; break;
@@ -504,6 +568,7 @@ public class MainActivity extends Activity {
                         default: throw new Exception("未知請求");
                     }
                     result = fetch(address);
+                    }
                 } catch (Exception e) { error = e.getMessage() == null ? "連線失敗" : e.getMessage(); }
                 final String body = result, message = error;
                 runOnUiThread(() -> deliver(id, body, message, 0));

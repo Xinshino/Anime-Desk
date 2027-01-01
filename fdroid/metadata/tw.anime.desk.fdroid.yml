@@ -2,10 +2,7 @@ Categories:
   - Multimedia
 License: MIT
 Name: Anime Desk
-Summary: 非官方動畫瘋瀏覽客戶端
-Description: |-
-  使用巴哈姆特動畫瘋官方頁面登入與播放，提供自訂目錄與觀看紀錄介面。
-  此版本不包含動畫瘋·Plus。
+AuthorName: Xinshino
 SourceCode: https://github.com/Xinshino/Anime-Desk
 IssueTracker: https://github.com/Xinshino/Anime-Desk/issues
 Changelog: https://github.com/Xinshino/Anime-Desk/releases
@@ -15,7 +12,7 @@ Repo: https://github.com/Xinshino/Anime-Desk.git
 Builds:
   - versionName: 0.3.0
     versionCode: 8
-    commit: v0.3.0
+    commit: d954722ce75ebc69df7df2c18f8be89ddcba377d
     subdir: mobile/app
     gradle:
       - fdroid
@@ -24,7 +21,7 @@ Builds:
 
 AntiFeatures:
   - NonFreeNet
-AutoUpdateMode: None
-UpdateCheckMode: None
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
 CurrentVersion: 0.3.0
 CurrentVersionCode: 8

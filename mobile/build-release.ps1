@@ -26,14 +26,16 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Gradle release 建置失敗。' }
         $out = Join-Path $project 'artifacts'
         New-Item -ItemType Directory -Force $out | Out-Null
-        $standard = Join-Path $out 'AnimeDesk-0.3.0-Standard-release.apk'
-        $unsigned = Join-Path $out 'AnimeDesk-0.3.0-FDroid-unsigned.apk'
+        $version = [regex]::Match((Get-Content -Raw '.\app\build.gradle'), "versionName\s+'([^']+)'").Groups[1].Value
+        if (-not $version) { throw '找不到 Android 版本。' }
+        $standard = Join-Path $out "AnimeDesk-$version-Standard-release.apk"
+        $unsigned = Join-Path $out "AnimeDesk-$version-FDroid-unsigned.apk"
         Copy-Item '.\app\build\outputs\apk\standard\release\app-standard-release.apk' $standard -Force
         Copy-Item '.\app\build\outputs\apk\fdroid\release\app-fdroid-release-unsigned.apk' $unsigned -Force
         & "$($tools.FullName)\apksigner.bat" verify $standard
         if ($LASTEXITCODE -ne 0) { throw 'Standard 簽章驗證失敗。' }
         if ($SignFdroid) {
-            $signed = Join-Path $out 'AnimeDesk-0.3.0-FDroid-dev-signed.apk'
+            $signed = Join-Path $out "AnimeDesk-$version-FDroid-dev-signed.apk"
             & "$($tools.FullName)\apksigner.bat" sign --ks $key --ks-key-alias anime-desk --ks-pass env:ANIMEDESK_STORE_PASSWORD --key-pass env:ANIMEDESK_STORE_PASSWORD --out $signed $unsigned
             if ($LASTEXITCODE -ne 0) { throw 'F-Droid 測試版簽章失敗。' }
             & "$($tools.FullName)\apksigner.bat" verify $signed

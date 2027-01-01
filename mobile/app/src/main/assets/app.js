@@ -1,4 +1,9 @@
 const $ = id => document.getElementById(id);
+let preferences = JSON.parse(Desk.getPreferences());
+DeskI18n.setLanguage(preferences.uiLanguage);
+DeskI18n.observe();
+DeskTitles.configure(DeskI18n.englishTitles(preferences.titleChoice, preferences.uiLanguage));
+const titleRequest = title => request('title-search', title);
 const pending = new Map();
 let sequence = 0, page = 'home', account = {}, generation = 0, searchTerm = '';
 window.receive = (id, body, error) => {
@@ -205,7 +210,9 @@ function pump() {
       if (data) data.duration = info.duration;
       if (label) label.textContent = remaining(data?.pos, info.duration);
       if (card.apiTitle && info.title && data?.nameElement) {
-        data.nameElement.textContent = episodeTitle(info.title).name;
+        const title = episodeTitle(info.title).name;
+        data.nameElement.textContent = title;
+        DeskTitles.attach(data.nameElement, title, titleRequest);
       }
       if (card.apiTitle && info.title && data?.episodeElement && !card.episode) {
         data.episodeElement.textContent = episodeTitle(info.title).episode;
@@ -262,6 +269,7 @@ function renderCards(cards, kind, points, existingGrid) {
         article.append(details);
       }
       grid.append(article);
+      DeskTitles.attach(nameElement, card.name, titleRequest);
       poster.cardData = { card, label, pos, nameElement, episodeElement }; observer.observe(poster);
     }
     offset += 80;
@@ -383,6 +391,15 @@ function renderAccount() {
   }
   aids.append(node('p','','手勢設定會在下次開啟播放頁時套用。'));
   $('content').append(aids);
+  const language = node('div','glass account-card language-settings');
+  DeskI18n.settings(language, preferences, (key, value) => {
+    Desk.setPreference(key, value);
+    preferences = JSON.parse(Desk.getPreferences());
+    DeskI18n.setLanguage(preferences.uiLanguage);
+    DeskTitles.configure(DeskI18n.englishTitles(preferences.titleChoice, preferences.uiLanguage));
+    void show('account');
+  });
+  $('content').append(language);
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;

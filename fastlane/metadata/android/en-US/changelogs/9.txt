@@ -1,0 +1,3 @@
+Added English UI and system language detection.
+Added language and anime title preferences.
+English anime titles use Bangumi matches with original-title fallback.

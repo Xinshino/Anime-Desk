@@ -10,6 +10,7 @@ const { progressKey, validProgress, historyCheckpoints } = require('./history-pr
 const { managePlayerFullscreen } = require('./player-fullscreen');
 const { buildPlusBootstrap } = require('./plus-runtime');
 const { CONSENT_VERSION, DISCLAIMER_TITLE, DISCLAIMER, classifySessionResponse } = require('./session-policy');
+const i18n = require('./i18n');
 
 app.setName('Anime Desk');
 let win, view, siteSession, config, configFile, pluginDir;
@@ -35,8 +36,9 @@ async function saveConfig() {
 async function acceptDisclaimer() {
   if (config.consentVersion === CONSENT_VERSION) return true;
   const result = await dialog.showMessageBox({
-    type: 'info', title: DISCLAIMER_TITLE, message: DISCLAIMER_TITLE, detail: DISCLAIMER,
-    buttons: ['確定並繼續', '離開'], defaultId: 0, cancelId: 1, noLink: true
+    type: 'info', title: i18n.t(DISCLAIMER_TITLE), message: i18n.t(DISCLAIMER_TITLE),
+    detail: DISCLAIMER.split('\n\n').map(s => i18n.t(s)).join('\n\n'),
+    buttons: ['確定並繼續', '離開'].map(s => i18n.t(s)), defaultId: 0, cancelId: 1, noLink: true
   });
   if (result.response !== 0) return false;
   config.consentVersion = CONSENT_VERSION;
@@ -48,10 +50,10 @@ async function requireLogin() {
   authDialog = true;
   try {
     const result = await dialog.showMessageBox(win, {
-      type: 'info', title: '需要登入動畫瘋',
-      message: config.authenticatedBefore ? '登入已失效，請重新登入。' : '請先登入巴哈姆特動畫瘋帳號。',
-      detail: '登入將透過巴哈姆特官方頁面進行。',
-      buttons: ['前往官方登入', '離開程式'], defaultId: 0, cancelId: 1, noLink: true
+      type: 'info', title: i18n.t('需要登入動畫瘋'),
+      message: i18n.t(config.authenticatedBefore ? '登入已失效，請重新登入。' : '請先登入巴哈姆特動畫瘋帳號。'),
+      detail: i18n.t('登入將透過官方頁面進行。'),
+      buttons: ['前往官方登入', '離開程式'].map(s => i18n.t(s)), defaultId: 0, cancelId: 1, noLink: true
     });
     if (result.response !== 0) { app.quit(); return; }
     loginFlow = true;
@@ -104,6 +106,8 @@ async function checkAuth() {
 function snapshot() {
   const nav = view?.webContents.navigationHistory;
   return { panel, profile, membership, membershipMessage, authenticated: authReady, url: currentUrl, busy,
+    languageChoice: config?.languageChoice || 'system', titleChoice: config?.titleChoice || 'system',
+    uiLanguage: uiLanguage(),
     back: !!nav?.canGoBack(), forward: !!nav?.canGoForward(),
     plugins: config?.plugins.map(p => ({ ...p, error: pluginErrors.find(e => e.id === p.id)?.message || '' })) || [],
     plus: config?.plus ? { ...config.plus, runtime: plusRuntime, canOpenSettings: !!plusExtensionId,
@@ -112,6 +116,9 @@ function snapshot() {
     theme: config?.theme !== false,
     coverError: pluginErrors.find(e => e.id === 'cover')?.message || '',
     checking };
+}
+function uiLanguage() {
+  return i18n.resolve(config?.languageChoice, app.getPreferredSystemLanguages());
 }
 function publish() {
   if (win && !win.isDestroyed()) win.webContents.send('desk:state', snapshot());
@@ -477,6 +484,27 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
   }
   switch (action) {
     case 'state': break;
+    case 'preferences': {
+      if (arg?.key === 'languageChoice' && ['system', 'zh-Hant', 'en'].includes(arg.value))
+        config.languageChoice = arg.value;
+      else if (arg?.key === 'titleChoice' && ['system', 'original', 'en'].includes(arg.value))
+        config.titleChoice = arg.value;
+      else throw new Error('Invalid preference');
+      i18n.setLanguage(uiLanguage());
+      await saveConfig(); publish(); break;
+    }
+    case 'title-search': {
+      const title = String(arg || '').trim().slice(0, 160);
+      if (!title) return '';
+      const response = await fetch('https://api.bgm.tv/v0/search/subjects', {
+        method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(12000),
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'AnimeDesk/0.3 (https://github.com/Xinshino/Anime-Desk)' },
+        body: JSON.stringify({ keyword: title, filter: { type: [2] }, limit: 8 })
+      });
+      if (!response.ok) throw new Error('Title lookup unavailable');
+      const data = await response.json();
+      return JSON.stringify({ data: (data.data || []).map(({ name, name_cn, infobox }) => ({ name, name_cn, infobox })) });
+    }
     case 'panel': if (['browse', 'catalog', 'detail', 'plugins', 'account'].includes(arg)) setPanel(arg); break;
     case 'page':
       if (['home', 'list', 'collection', 'history'].includes(arg)) setPanel('catalog');
@@ -604,6 +632,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(pluginDir, { recursive: true });
   try { config = JSON.parse(await fs.readFile(configFile, 'utf8')); }
   catch { config = { cover: true, plugins: [], plus: null }; }
+  i18n.setLanguage(uiLanguage());
   if (!Array.isArray(config.plugins)) config.plugins = [];
   if (!await acceptDisclaimer()) { app.quit(); return; }
   // Add the supplied script to existing installations once, preserving later choices.

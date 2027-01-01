@@ -1,6 +1,8 @@
 let state = null;
 let toastTimer;
 const $ = id => document.getElementById(id);
+DeskI18n.observe();
+let localeSignature = '';
 function toast(message) {
   $('toast').textContent = message;
   $('toast').hidden = false;
@@ -48,6 +50,18 @@ function entry(container, name, enabled, error, toggle, remove) {
   container.append(row);
 }
 function render(s) {
+  const signature = [s.uiLanguage, s.languageChoice, s.titleChoice].join('|');
+  if (signature !== localeSignature) {
+    localeSignature = signature;
+    DeskI18n.setLanguage(s.uiLanguage);
+    DeskTitles.configure(DeskI18n.englishTitles(s.titleChoice, s.uiLanguage));
+    DeskI18n.settings($('language-settings'), s, async (key, value) => {
+      try {
+        await window.desk.action('preferences', { key, value });
+        location.reload();
+      } catch (e) { toast(e.message); }
+    });
+  }
   const justAuthenticated = s.authenticated && !state?.authenticated;
   state = s;
   const user = s.profile.state === 'user';
