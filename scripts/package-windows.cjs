@@ -8,7 +8,7 @@ fs.cpSync(path.join(root,'node_modules','electron','dist'),out,{recursive:true})
 fs.renameSync(path.join(out,'electron.exe'),path.join(out,'Anime Desk.exe'));
 const app=path.join(out,'resources','app');
 fs.mkdirSync(app,{recursive:true});
-for(const rel of ['app','assets/bm-cover','package.json','LICENSE','README.md']){
+for(const rel of ['app','assets/bm-cover','assets/plus','assets/plus-chrome','THIRD_PARTY_NOTICES.md','package.json','LICENSE','README.md']){
  const dest=path.join(app,rel);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.cpSync(path.join(root,rel),dest,{recursive:true});
 }
 console.log(out);
