@@ -1,27 +1,31 @@
+AntiFeatures:
+  - NonFreeNet
 Categories:
   - Multimedia
 License: MIT
-Name: Anime Desk
 AuthorName: Xinshino
 SourceCode: https://github.com/Xinshino/Anime-Desk
 IssueTracker: https://github.com/Xinshino/Anime-Desk/issues
 Changelog: https://github.com/Xinshino/Anime-Desk/releases
+
+Name: Anime Desk
+AutoName: Anime Desk
+
 RepoType: git
 Repo: https://github.com/Xinshino/Anime-Desk.git
 
 Builds:
-  - versionName: 0.3.0
-    versionCode: 8
-    commit: d954722ce75ebc69df7df2c18f8be89ddcba377d
+  - versionName: 0.3.2
+    versionCode: 10
+    commit: 1699822e7708bcc02feb678ce8181394d75a5ed4
     subdir: mobile/app
     gradle:
       - fdroid
-    # Desktop assets and the Gradle wrapper JAR are unused by this build.
-    rm: assets,mobile/gradle/wrapper/gradle-wrapper.jar
+    rm:
+      - assets
+      - mobile/gradle/wrapper/gradle-wrapper.jar
 
-AntiFeatures:
-  - NonFreeNet
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.3.0
-CurrentVersionCode: 8
+CurrentVersion: 0.3.2
+CurrentVersionCode: 10
