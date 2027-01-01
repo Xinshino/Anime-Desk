@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.bahamut.com.tw https://*.gamer.com.tw data:; object-src 'none'; base-uri 'none'">
+  <title>Anime Desk</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="forward" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="reload" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 12-2L20 12M4 12l2.4 5a7 7 0 0 0 12-2"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="puzzle" viewBox="0 0 24 24"><path d="M9 3h5v3a3 3 0 1 1 0 5h4v4h-3a3 3 0 1 0 0 5H9v-5H6a3 3 0 1 1 0-5h3z"/></symbol>
+    <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6L9 15M10 5H5v14h14v-5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <header>
+    <div class="top">
+      <div class="brand"><div class="mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M15 10 30 20 15 30Z" fill="currentColor"/><path d="M8 13v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></div><div><strong>Anime Desk</strong><small>動畫瘋桌面客戶端</small></div></div>
+      <div class="divider"></div>
+      <div class="controls">
+        <button id="back" class="icon" title="上一頁" aria-label="上一頁"><svg><use href="#back"/></svg></button>
+        <button id="forward" class="icon" title="下一頁" aria-label="下一頁"><svg><use href="#forward"/></svg></button>
+        <button id="reload" class="icon" title="重新整理" aria-label="重新整理"><svg><use href="#reload"/></svg></button>
+      </div>
+      <form id="search-form" class="search"><svg><use href="#search"/></svg><input id="search" placeholder="搜尋動畫名稱" aria-label="搜尋動畫名稱" autocomplete="off"><kbd>Ctrl L</kbd></form>
+      <button id="account" class="account"><span class="avatar"><svg><use href="#user"/></svg><img id="avatar-img" alt="" hidden></span><span class="account-text"><strong id="account-name">登入帳號</strong><small id="account-status">正在連線</small></span></button>
+    </div>
+    <nav aria-label="主要導覽">
+      <div class="nav-items">
+        <button data-page="home" class="selected"><svg><use href="#home"/></svg>首頁</button>
+        <button data-page="list"><svg><use href="#grid"/></svg>探索動畫</button>
+        <button data-page="collection"><svg><use href="#grid"/></svg>我的動畫</button>
+        <button data-page="history"><svg><use href="#clock"/></svg>觀看紀錄</button>
+        <span class="nav-divider"></span>
+        <button data-panel="plugins"><svg><use href="#puzzle"/></svg>插件管理</button>
+      </div>
+      <span class="connection"><i></i><span id="connection-text">動畫瘋網站</span></span>
+    </nav>
+  </header>
+  <main id="content">
+    <section id="catalog-panel" class="catalog" hidden>
+      <div id="hero" class="hero" hidden>
+        <img id="hero-image" alt="">
+        <div class="hero-shade"></div>
+        <div class="hero-copy"><div class="eyebrow"><i></i> ANIME SPOTLIGHT</div>
+          <h1 id="hero-title"></h1><p id="hero-meta"></p>
+          <button id="hero-open" class="primary">查看作品 <span>→</span></button>
+        </div>
+      </div>
+      <div class="catalog-heading"><div><div id="catalog-kicker" class="eyebrow">DISCOVER</div><h1 id="catalog-title">本季動畫</h1></div>
+        <button id="more-list" class="secondary">所有動畫 →</button>
+      </div>
+      <div id="catalog-message" class="catalog-message" role="status"></div>
+      <div id="catalog-grid" class="catalog-grid"></div>
+      <button id="official-list" class="link" hidden>前往官方頁面 <svg><use href="#external"/></svg></button>
+    </section>
+    <section id="detail-panel" class="detail-panel" hidden>
+      <button id="detail-back" class="link">← 返回動畫清單</button>
+      <div class="detail-layout">
+        <img id="detail-image" alt="">
+        <div class="detail-copy"><div class="eyebrow">ANIME DETAILS</div><h1 id="detail-title"></h1>
+          <div id="detail-facts" class="facts"></div>
+          <div class="actions"><button id="detail-play" class="primary">▶ 播放動畫</button></div>
+        </div>
+      </div>
+      <h2>作品介紹</h2><p id="detail-description" class="description"></p>
+      <div id="episode-buttons" class="actions"></div>
+    </section>
+    <section id="welcome" class="welcome"><div class="eyebrow">ANIME DESK</div><h1>正在開啟動畫瘋</h1><p>連線至巴哈姆特動畫瘋網站中。</p></section>
+    <section id="plugins-panel" class="panel" hidden>
+      <div class="eyebrow">EXTENSIONS</div>
+      <h1>插件管理</h1>
+      <p class="intro">管理動畫瘋播放頁的擴充功能。變更後會重新整理網站。</p>
+      <div class="card">
+        <div class="card-icon"><svg><use href="#grid"/></svg></div>
+        <div class="card-body"><h2>桌面播放頁樣式</h2><p>隱藏網站重複導覽，套用桌面配色與彈幕面板樣式。</p></div>
+        <button id="theme-toggle" class="switch" role="switch" aria-label="啟用桌面播放頁樣式" aria-checked="true"></button>
+      </div>
+      <div class="card">
+        <div class="card-icon"><svg><use href="#puzzle"/></svg></div>
+        <div class="card-body"><h2>[B.M] 動畫瘋 封面圖修正 <span class="tag">內建</span></h2><p>在播放前顯示封面圖。來源為作者公開的 MIT 授權插件。</p><p class="error" id="cover-error" hidden></p><button class="link" data-external="cover">查看作者專案 <svg><use href="#external"/></svg></button></div>
+        <button id="cover-toggle" class="switch" role="switch" aria-label="啟用封面圖修正" aria-checked="true"></button>
+      </div>
+      <div class="card">
+        <div class="card-icon violet"><svg><use href="#puzzle"/></svg></div>
+        <div class="card-body"><h2>動畫瘋·Plus</h2><p>已整合 Chrome 版 3.20.0。播放頁可開啟 Plus 分頁，部分 Chrome 專用功能可能受限。</p><div id="plus-entry"></div><div class="actions"><button id="chrome-plus" class="primary" hidden>使用 Chrome 版</button><button id="plus-settings" class="secondary" hidden>開啟插件設定</button><button id="restore-plus" class="secondary" hidden>使用舊版腳本</button><button class="secondary" data-action="import-plus">匯入其他腳本</button><button class="secondary" data-external="plus">作者網站 <svg><use href="#external"/></svg></button></div></div>
+      </div>
+      <div class="section-head"><h2>其他 Chrome 插件</h2><button class="secondary" data-action="import-extension">＋ 匯入資料夾</button></div>
+      <div id="plugin-list"></div>
+      <p class="note">僅匯入你信任的插件。Electron 支援部分 Chrome 插件 API，部分功能可能無法使用。Plus 腳本模式支援 GM_getValue、GM_setValue 與 GM_info。</p>
+    </section>
+    <section id="account-panel" class="panel" hidden>
+      <div class="eyebrow">ACCOUNT</div><h1>帳號與會員</h1>
+      <p class="intro">透過巴哈姆特官方登入頁管理帳號。</p>
+      <div class="card account-card"><span class="avatar large"><svg><use href="#user"/></svg><img id="panel-avatar" alt="" hidden></span><div class="card-body"><h2 id="panel-name">尚未登入</h2><p id="panel-id">登入後自動顯示帳號資訊。</p><span id="member-badge" class="tag">狀態未知</span></div></div>
+      <div class="actions"><button class="primary" data-page="login">前往官方登入</button><button class="secondary" data-page="payment">查看官方會員頁</button><button id="check" class="secondary">重新偵測</button></div>
+      <p id="membership-message" class="note" role="status"></p>
+      <p class="note">透過動畫瘋播放服務查詢會員狀態。Google 或 LINE 登入可能受嵌入式瀏覽器限制。</p>
+      <button class="link" data-external="login">使用系統瀏覽器開啟登入頁 <svg><use href="#external"/></svg></button>
+    </section>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <script src="shell.js"></script>
+  <script src="catalog-ui.js"></script>
+</body>
+</html>

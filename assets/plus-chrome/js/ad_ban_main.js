@@ -1,0 +1,1 @@
+var ad_ban_main;document.addEventListener("DOMContentLoaded",function(){window.alert_new=window.alert,window.alert=function(n){n.includes("廣告")||window.alert_new(n)}}),ad_ban_main={};

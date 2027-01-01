@@ -1,0 +1,15 @@
+{
+  "name": "anime-desk",
+  "version": "0.2.4",
+  "description": "非官方巴哈姆特動畫瘋桌面客戶端",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "package:windows": "node scripts/package-windows.cjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.8.3"
+  }
+}

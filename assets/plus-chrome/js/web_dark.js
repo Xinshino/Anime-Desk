@@ -1,0 +1,1 @@
+var web_dark;(()=>{var e,a;e=document.documentElement,a=()=>e.classList.add("theme_apply_dark"),chrome.storage.sync.get(["dark"],e=>{e.dark&&a()}),chrome.runtime.onMessage.addListener((r,d,t)=>{var n=r.content;"dark"===(null==n?void 0:n.name)&&(n.value?a():e.classList.remove("theme_apply_dark"))}),web_dark={}})();

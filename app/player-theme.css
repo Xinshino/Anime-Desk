@@ -1,0 +1,179 @@
+/* Applied only to ani.gamer.com.tw pages in the desktop view. */
+:root {
+  --desk-bg: #101827;
+  --desk-surface: #182438;
+  --desk-raised: #223248;
+  --desk-line: #33465e;
+  --desk-text: #e6edf6;
+  --desk-muted: #a4b4c8;
+  --desk-accent: #48d6c5;
+  color-scheme: dark;
+}
+html, body, #BH_background, .BH_background {
+  background-color: var(--desk-bg) !important;
+  background-image: none !important;
+  color: var(--desk-text) !important;
+  font-family: "Segoe UI", "Noto Sans TC", system-ui, sans-serif !important;
+}
+/* Desktop navigation replaces the website's two navigation bars. */
+.top_sky, .topsky_hoverarea { display: none !important; }
+body .container-player:not(.fullwindow) {
+  max-width: 1720px;
+}
+body .player .subtitle, body .player .sub_top,
+body .player .ani-tab-content, body .player .ani-tab-content__item,
+body .player .danmu-scroll, body .player .sub_list,
+body .anime-title, body section.data, body .commend-title,
+body .commendlist-wrapper {
+  background-color: var(--desk-surface) !important;
+  color: var(--desk-text) !important;
+  border-color: var(--desk-line) !important;
+}
+body .player .sub_top {
+  border-bottom: 1px solid var(--desk-line) !important;
+}
+body .player .ani-tabs-link, body .player .plus_ani-tabs-link,
+body .player .sub_list li, body .player .sub_list p,
+body .anime-title h1, body .data .title, body .data .content,
+body .data-intro, body .commend-title, body .commendlist-wrapper {
+  color: var(--desk-text) !important;
+}
+body .player .sub_list li:hover, body .player .sub_list li:focus-within {
+  background-color: var(--desk-raised) !important;
+}
+body .player .ani-tabs-link.is-active, body .player .plus_ani-tabs-link.is-active,
+body .player .refresh, body .player .sub_list button,
+body .anime-title a, body .data a {
+  color: var(--desk-accent) !important;
+}
+body .player .sub_list button, body .player .refresh {
+  background-color: var(--desk-raised) !important;
+  border-color: var(--desk-line) !important;
+}
+body .anime-title, body section.data {
+  border-top: 1px solid var(--desk-line) !important;
+}
+body .anime_info_detail, body .theme-detail-info-block, body .data .title {
+  color: var(--desk-muted) !important;
+}
+/* Keep the video, danmaku overlay, player controls and fullscreen sizing intact. */
+
+/* The site defines its own light/dark tokens on html[data-theme]. Override
+   the surface tokens as well as individual controls that use fixed whites. */
+html:root, html[data-theme] {
+  --anime-background-base: #101827 !important;
+  --anime-background-base-rgb: 16, 24, 39 !important;
+  --anime-background-elevated: #182438 !important;
+  --anime-background-fill: #223248 !important;
+  --anime-background-fill-rgb: 34, 50, 72 !important;
+  --anime-bg-solid-elevated: #182438 !important;
+  --anime-bg-solid-hover: #293d55 !important;
+  --card-bg: #182438 !important;
+  --text-default-color: #e6edf6 !important;
+  --text-primary-color: #e6edf6 !important;
+  --text-secondary-color: #b6c5d7 !important;
+  --text-tertiary-color: #a4b4c8 !important;
+  --text-quaternary-color: #8293a8 !important;
+  --videoplayer-anime-title: #e6edf6 !important;
+  --border-color: #33465e !important;
+  --border-strong: #526982 !important;
+  --border-timeline: #33465e !important;
+  --border-divid-line: #33465e !important;
+  --seperator-transparent: #33465e !important;
+  --seperator-solid: #33465e !important;
+  --selected-color: #48d6c5 !important;
+  --videoplayer-damu-list-hover: #293d55 !important;
+  --btn-neo: #223248 !important;
+  --btn-neo-hover: #293d55 !important;
+  --btn-neo-pressed: #33465e !important;
+  --btn-disabled-bg: #1b293b !important;
+}
+
+/* Tabs have their own background even when the panel is already dark. */
+body .player .sub_top,
+body .player .ani-tabs__item,
+body .player .ani-tabs-link,
+body .player .plus_ani-tabs-link {
+  background-color: #182438 !important;
+  color: #b6c5d7 !important;
+}
+body .player .ani-tabs-link.is-active,
+body .player .plus_ani-tabs-link.is-active,
+body .player .ani-tabs-link:hover,
+body .player .plus_ani-tabs-link:hover {
+  background-color: #223248 !important;
+  color: #77ebda !important;
+}
+body .player .ani-tabs::after {
+  border-top-color: #33465e !important;
+}
+body .player .ani-tabs-link.is-active::after,
+body .player .plus_ani-tabs-link.is-active::after {
+  background-color: #48d6c5 !important;
+}
+
+/* Episode and season controls can use a hard-coded white background. */
+body .season ul li,
+body .season .season-tab span.selected {
+  background-color: #223248 !important;
+  border-color: #33465e !important;
+  color: #e6edf6 !important;
+}
+body .season ul li a,
+body .season .season-tab span {
+  color: #e6edf6 !important;
+}
+body .season ul li:hover,
+body .season .season-tab span:hover,
+body .season .season-tab span:focus {
+  background-color: #293d55 !important;
+  border-color: #48d6c5 !important;
+  color: #e6edf6 !important;
+}
+body .season .playing,
+body .season .playing a {
+  background-color: #22574f !important;
+  color: #b0fff0 !important;
+  border-color: #48d6c5 !important;
+}
+body .anime-title .anime_info_detail,
+body .anime-title .anime_info_detail p,
+body .anime-title .newanime-count,
+body .anime-title .newanime-count span,
+body .anime-title .newanime-count i {
+  color: #a4b4c8 !important;
+}
+
+/* Rating confirmation sits over a bright cover image. Give its text and
+   buttons an opaque surface while preserving the site's confirmation flow. */
+body .R18 .ncc-choosebar {
+  background-color: rgba(16, 24, 39, .94) !important;
+  color: #e6edf6 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 0 0 6px rgba(16, 24, 39, .7) !important;
+}
+body .R18 .ncc-choosebar p {
+  color: #e6edf6 !important;
+}
+body .R18 .ncc-choose-btn button {
+  background: #223248 !important;
+  color: #e6edf6 !important;
+  border: 1px solid #526982 !important;
+}
+body .R18 .ncc-choose-btn button:hover,
+body .R18 .ncc-choose-btn button:focus-visible {
+  background: #293d55 !important;
+  color: #ffffff !important;
+  border-color: #48d6c5 !important;
+}
+body .player .ani-tab-content input:not([type=checkbox]):not([type=radio]),
+body .player .ani-tab-content select,
+body .player .ani-tab-content textarea {
+  background-color: #223248 !important;
+  color: #e6edf6 !important;
+  border-color: #33465e !important;
+}
+body .player .ani-tab-content input::placeholder,
+body .player .ani-tab-content textarea::placeholder {
+  color: #a4b4c8 !important;
+}

@@ -1,0 +1,124 @@
+{
+  "update_url": "https://clients2.google.com/service/update2/crx",
+  "manifest_version": 3,
+  "name": "動畫瘋·Plus",
+  "description": "來自greasyfork上的動畫瘋·Plus，此插件設計是為了給短時間大量補番的人使用的，如果您覺得此插件好用，請付費支持動畫瘋讓此插件能持續為本平台服務，功能有分級標識自動同意、無縫連播下一集、跳過片頭曲、子母畫面顯示彈幕、影片截圖錄影及圖像融合、右鍵選取彈幕。",
+  "author": "Yan You Li",
+  "version": "3.20.0",
+  "minimum_chrome_version": "153",
+  "icons": {
+    "48": "icons/48.png",
+    "128": "icons/128.png",
+    "300": "icons/300.png"
+  },
+  "background": {
+    "service_worker": "js/desk-worker.js"
+  },
+  "action": {
+    "default_icon": {
+      "48": "icons/48.png",
+      "128": "icons/128.png",
+      "300": "icons/300.png"
+    }
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_1",
+        "enabled": true,
+        "path": "rules_1.json"
+      }
+    ]
+  },
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "declarativeNetRequest",
+    "offscreen",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://ani.gamer.com.tw/*",
+    "https://api.gamer.com.tw/*",
+    "https://gnn.gamer.com.tw/*",
+    "https://*.bahamut.com.tw/*",
+    "https://acg.gamer.com.tw/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "image/*.png",
+        "library/*",
+        "js/*.js",
+        "css/*.css",
+        "pages/*.html",
+        "icons/*.png",
+        "icons/*.svg",
+        "offscreen/*",
+        "update.txt"
+      ],
+      "matches": [
+        "https://ani.gamer.com.tw/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'; connect-src 'self' https://ani.gamer.com.tw https://api.gamer.com.tw https://p2.bahamut.com.tw https://gnn.gamer.com.tw https://acg.gamer.com.tw/;"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "js/web_dark.js"
+      ],
+      "css": [
+        "css/web_dark_css.css"
+      ],
+      "matches": [
+        "https://ani.gamer.com.tw/*"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "js": [
+        "library/jquery.min.js",
+        "library/jquery-ui.min.js",
+        "js/web_embed.js"
+      ],
+      "matches": [
+        "https://ani.gamer.com.tw/animeVideo.php*",
+        "https://ani.gamer.com.tw/gamerVideo.php*"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "js": [
+        "js/content.js"
+      ],
+      "css": [
+        "css/content.css",
+        "css/Material_Icons_Outlined2.css"
+      ],
+      "matches": [
+        "https://ani.gamer.com.tw/animeVideo.php*",
+        "https://ani.gamer.com.tw/gamerVideo.php*"
+      ]
+    },
+    {
+      "js": [
+        "js/messageDOM.js"
+      ],
+      "matches": [
+        "https://ani.gamer.com.tw/animeVideo.php*",
+        "https://ani.gamer.com.tw/gamerVideo.php*"
+      ],
+      "run_at": "document_end"
+    }
+  ]
+}

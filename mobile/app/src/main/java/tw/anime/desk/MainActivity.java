@@ -1,0 +1,443 @@
+package tw.anime.desk;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.net.Uri;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.os.Handler;
+import android.os.Looper;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private static final String HOME = "https://ani.gamer.com.tw/";
+    private static final String LOGIN = "https://user.gamer.com.tw/login.php";
+    private final ExecutorService network = Executors.newFixedThreadPool(4);
+    private FrameLayout root, officialLayer;
+    private WebView shell, official;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+    private boolean showingOfficial;
+    private JSONObject account = new JSONObject();
+    private String plusSource = "";
+    private String mobilePlayerCss = "";
+    private String defaultAgent = "";
+    private boolean desktopPlayback;
+    private TextView officialTitle;
+    private int previousOrientation;
+    private boolean orientationChanged;
+    private boolean resumed;
+    private String gestureSource = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable screenCheck = new Runnable() {
+        @Override public void run() {
+            if (!resumed || !showingOfficial || official == null || !videoUrl(official.getUrl()) || !keepScreenEnabled()) {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                return;
+            }
+            official.evaluateJavascript("(function(){var v=document.querySelector('video');"
+                + "return !!v&&!v.paused&&!v.ended&&v.readyState>=2})()", playing -> {
+                if (resumed && showingOfficial && keepScreenEnabled() && "true".equals(playing))
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+            mainHandler.postDelayed(this, 3000);
+        }
+    };
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(0xff101323);
+        getWindow().setNavigationBarColor(0xff101323);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xff101323);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (customView == null) {
+                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        setContentView(root);
+        shell = new WebView(this);
+        shell.setBackgroundColor(0xff101323);
+        shell.getSettings().setJavaScriptEnabled(true);
+        shell.getSettings().setAllowFileAccess(false);
+        shell.getSettings().setAllowContentAccess(false);
+        shell.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+        });
+        shell.addJavascriptInterface(new DeskBridge(), "Desk");
+        root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        createOfficial();
+        shell.loadUrl("file:///android_asset/index.html");
+        String cookies = CookieManager.getInstance().getCookie(HOME);
+        if (cookies != null && cookies.contains("BAHAID=")) official.loadUrl(HOME);
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private boolean keepScreenEnabled() {
+        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("keepScreen", true);
+    }
+    private boolean gesturesEnabled() {
+        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("gestures", true);
+    }
+    private void startScreenCheck() {
+        mainHandler.removeCallbacks(screenCheck);
+        mainHandler.post(screenCheck);
+    }
+    private void stopScreenCheck() {
+        mainHandler.removeCallbacks(screenCheck);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    private TextView toolbarButton(String text, String description, int size) {
+        TextView button = new TextView(this);
+        button.setText(text);
+        button.setTextSize(size);
+        button.setTextColor(0xffb6f8ea);
+        button.setGravity(Gravity.CENTER);
+        button.setContentDescription(description);
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[] { 0xff34445c, 0xff243047 });
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(1), 0xff465974);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x557cebd6), shape, null));
+        return button;
+    }
+    private static boolean officialHost(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
+        String h = uri.getHost();
+        return h != null && (h.equals("gamer.com.tw") || h.endsWith(".gamer.com.tw")
+            || h.equals("bahamut.com.tw") || h.endsWith(".bahamut.com.tw"));
+    }
+    private static boolean videoUrl(String value) {
+        try {
+            Uri u = Uri.parse(value);
+            return officialHost(u) && "ani.gamer.com.tw".equals(u.getHost())
+                && ("/animeVideo.php".equals(u.getPath()) || "/animeRef.php".equals(u.getPath()))
+                && u.getQueryParameter("sn") != null && u.getQueryParameter("sn").matches("[0-9]+");
+        } catch (Exception e) { return false; }
+    }
+    private void createOfficial() {
+        officialLayer = new FrameLayout(this);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setBackgroundColor(0xff101323);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(10), dp(5), dp(10), dp(5));
+        toolbar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[] { 0xff26374b, 0xff1c263a, 0xff242b45 }));
+        TextView close = toolbarButton("‹ 返回", "返回 Anime Desk", 15);
+        close.setOnClickListener(v -> closeOfficial());
+        toolbar.addView(close, new LinearLayout.LayoutParams(dp(72), dp(40)));
+        officialTitle = new TextView(this);
+        officialTitle.setText("官方頁面");
+        officialTitle.setTextColor(0xffe5f3ff);
+        officialTitle.setTextSize(15);
+        officialTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        officialTitle.setGravity(Gravity.CENTER);
+        toolbar.addView(officialTitle, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView reload = toolbarButton("↻", "重新整理頁面", 23);
+        reload.setOnClickListener(v -> official.reload());
+        toolbar.addView(reload, new LinearLayout.LayoutParams(dp(42), dp(40)));
+        column.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(52)));
+        official = new WebView(this);
+        official.getSettings().setJavaScriptEnabled(true);
+        official.getSettings().setDomStorageEnabled(true);
+        official.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        official.getSettings().setAllowFileAccess(false);
+        official.getSettings().setAllowContentAccess(false);
+        official.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        defaultAgent = official.getSettings().getUserAgentString();
+        official.getSettings().setUseWideViewPort(true);
+        official.getSettings().setLoadWithOverviewMode(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        try (InputStream in = getAssets().open("plus.user.js"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192]; int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            plusSource = out.toString("UTF-8");
+        } catch (Exception ignored) {}
+        try (InputStream in = getAssets().open("player-mobile.css"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096]; int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            mobilePlayerCss = out.toString("UTF-8");
+        } catch (Exception ignored) {}
+        try (InputStream in = getAssets().open("player-gestures.js"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096]; int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            gestureSource = out.toString("UTF-8");
+        } catch (Exception ignored) {}
+        official.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (request.isForMainFrame() && videoUrl(uri.toString()) && desktopEnabled() && !desktopPlayback) {
+                    setPlaybackMode(true);
+                    v.loadUrl(uri.toString());
+                    return true;
+                }
+                if (officialHost(uri)) return false;
+                if (request.isForMainFrame() && "https".equals(uri.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
+                }
+                return true;
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (officialTitle != null) officialTitle.setText(videoUrl(url) ? "播放頁" : "官方頁面");
+                if (showingOfficial && videoUrl(url)) {
+                    if (gesturesEnabled() && !gestureSource.isEmpty()) v.evaluateJavascript(gestureSource, null);
+                    startScreenCheck();
+                } else stopScreenCheck();
+                if (url == null || !"ani.gamer.com.tw".equals(Uri.parse(url).getHost())) return;
+                if (videoUrl(url) && desktopPlayback) {
+                    String style = "(function(){var m=document.querySelector('meta[name=viewport]');"
+                        + "if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}"
+                        + "m.content='width=device-width,initial-scale=1';"
+                        + "var s=document.getElementById('anime-desk-mobile-style');"
+                        + "if(!s){s=document.createElement('style');s.id='anime-desk-mobile-style';document.head.appendChild(s)}"
+                        + "s.textContent=" + JSONObject.quote(mobilePlayerCss) + ";})()";
+                    v.evaluateJavascript(style, null);
+                }
+                if (videoUrl(url) && plusEnabled() && !plusSource.isEmpty()) {
+                    String bootstrap = "(function(){const GM_info={script:{version:'2.2.4'}};"
+                        + "const unsafeWindow=window;"
+                        + "const GM_getValue=(k,d)=>{try{let v=localStorage.getItem('anime-desk-plus:'+k);return v===null?d:JSON.parse(v)}catch(e){return d}};"
+                        + "const GM_setValue=(k,v)=>localStorage.setItem('anime-desk-plus:'+k,JSON.stringify(v));"
+                        + "try{\n" + plusSource + "\n}catch(e){console.warn('Anime Desk Plus',String(e))}})()";
+                    v.evaluateJavascript(bootstrap, null);
+                }
+                v.evaluateJavascript("(function(){try{var l=window.User&&User.Login;"
+                    + "if(!l||!l.isLogin())return null;var u=l.getUser();"
+                    + "return {id:l.getUserid(),name:u.nickname,avatar:l.getAvatarUrl()};}catch(e){return null}})()", value -> {
+                    try {
+                        if (value != null && value.startsWith("{")) account = new JSONObject(value);
+                        else if (value != null && value.equals("null")) account = new JSONObject();
+                        notifyAccount();
+                    } catch (Exception ignored) {}
+                });
+            }
+        });
+        official.setWebChromeClient(new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) { callback.onCustomViewHidden(); return; }
+                customView = view;
+                customCallback = callback;
+                previousOrientation = getRequestedOrientation();
+                orientationChanged = true;
+                root.setPadding(0, 0, 0, 0);
+                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+            @Override public void onHideCustomView() { hideFullscreen(false); }
+        });
+        column.addView(official, new LinearLayout.LayoutParams(-1, 0, 1));
+        officialLayer.addView(column);
+        root.addView(officialLayer, new FrameLayout.LayoutParams(-1, -1));
+        officialLayer.setVisibility(View.GONE);
+    }
+    private void hideFullscreen(boolean requestExit) {
+        if (customView == null) return;
+        root.removeView(customView);
+        customView = null;
+        WebChromeClient.CustomViewCallback callback = customCallback;
+        customCallback = null;
+        if (orientationChanged) {
+            orientationChanged = false;
+            setRequestedOrientation(previousOrientation);
+        }
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        root.requestApplyInsets();
+        if (requestExit && callback != null) callback.onCustomViewHidden();
+    }
+    private void showOfficial(String url) {
+        showingOfficial = true;
+        setPlaybackMode(videoUrl(url) && desktopEnabled());
+        officialLayer.setVisibility(View.VISIBLE);
+        official.loadUrl(url);
+    }
+    private boolean desktopEnabled() {
+        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("desktopPlayback", true);
+    }
+    private void setPlaybackMode(boolean enabled) {
+        if (desktopPlayback == enabled) return;
+        desktopPlayback = enabled;
+        String agent = defaultAgent;
+        if (enabled) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/([0-9.]+)").matcher(defaultAgent);
+            String version = m.find() ? m.group(1) : "120.0.0.0";
+            agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"
+                + version + " Safari/537.36";
+        }
+        official.getSettings().setUserAgentString(agent);
+    }
+    private void closeOfficial() {
+        stopScreenCheck();
+        hideFullscreen(true);
+        showingOfficial = false;
+        officialLayer.setVisibility(View.GONE);
+        official.loadUrl("about:blank");
+        setPlaybackMode(false);
+        CookieManager.getInstance().flush();
+        String cookies = CookieManager.getInstance().getCookie(HOME);
+        if (cookies != null && cookies.contains("BAHAID=")) official.loadUrl(HOME);
+        else { account = new JSONObject(); notifyAccount(); }
+    }
+    private void notifyAccount() {
+        shell.evaluateJavascript("window.setAccount && window.setAccount(" + account.toString() + ")", null);
+        shell.evaluateJavascript("window.setPlus && window.setPlus(" + plusEnabled() + ")", null);
+        shell.evaluateJavascript("window.setDesktop && window.setDesktop(" + desktopEnabled() + ")", null);
+        shell.evaluateJavascript("window.setViewingAids && window.setViewingAids("
+            + keepScreenEnabled() + "," + gesturesEnabled() + ")", null);
+    }
+    private boolean plusEnabled() {
+        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("plus", false);
+    }
+    private void deliver(int id, String body, String error, int offset) {
+        if (isFinishing() || isDestroyed()) return;
+        int end = Math.min(offset + 48000, body.length());
+        if (end < body.length() && end > offset && Character.isHighSurrogate(body.charAt(end - 1))) end--;
+        boolean done = end == body.length();
+        final int next = end;
+        String js = "window.receiveChunk(" + id + "," + JSONObject.quote(body.substring(offset, end))
+            + "," + done + "," + JSONObject.quote(error) + ")";
+        shell.evaluateJavascript(js, ignored -> {
+            if (!done) deliver(id, body, error, next);
+        });
+    }
+    private String fetch(String address) throws Exception {
+        for (int redirects = 0; redirects < 6; redirects++) {
+            Uri uri = Uri.parse(address);
+            if (!officialHost(uri)) throw new Exception("網址不受支援");
+            HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000); c.setReadTimeout(20000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE
+                + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+            String cookie = CookieManager.getInstance().getCookie(address);
+            if (cookie != null) c.setRequestProperty("Cookie", cookie);
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String location = c.getHeaderField("Location");
+                c.disconnect();
+                if (location == null) throw new Exception("網站重新導向失敗");
+                address = new URL(new URL(address), location).toString();
+                if ("user.gamer.com.tw".equals(Uri.parse(address).getHost())) throw new Exception("請先登入巴哈帳號");
+                continue;
+            }
+            if (code != 200) { c.disconnect(); throw new Exception("網站回應 " + code); }
+            try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, count);
+                    if (out.size() > 16 * 1024 * 1024) throw new Exception("頁面資料過大");
+                }
+                return out.toString(StandardCharsets.UTF_8.name());
+            } finally { c.disconnect(); }
+        }
+        throw new Exception("網站重新導向次數過多");
+    }
+    public class DeskBridge {
+        @JavascriptInterface public void open(String url) {
+            if ("login".equals(url)) runOnUiThread(() -> showOfficial(LOGIN));
+            else if ("account".equals(url)) runOnUiThread(() -> {
+                String id = account.optString("id", "");
+                showOfficial(id.matches("[a-zA-Z][a-zA-Z0-9]{1,11}")
+                    ? "https://home.gamer.com.tw/" + id : LOGIN);
+            });
+            else if (videoUrl(url)) runOnUiThread(() -> showOfficial(url));
+        }
+        @JavascriptInterface public void getAccount() { runOnUiThread(() -> notifyAccount()); }
+        @JavascriptInterface public void setPlus(boolean enabled) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("plus", enabled).apply();
+        }
+        @JavascriptInterface public void setDesktop(boolean enabled) {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("desktopPlayback", enabled).apply();
+        }
+        @JavascriptInterface public void setViewingAid(String key, boolean enabled) {
+            if (!"keepScreen".equals(key) && !"gestures".equals(key)) return;
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(key, enabled).apply();
+        }
+        @JavascriptInterface public void request(int id, String kind, String arg) {
+            network.execute(() -> {
+                String result = "", error = "";
+                try {
+                    String address;
+                    switch (kind) {
+                        case "home": address = HOME; break;
+                        case "list": address = HOME + "animeList.php"; break;
+                        case "history": address = HOME + "viewList.php"; break;
+                        case "collection": address = HOME + "mygather.php"; break;
+                        case "search": address = HOME + "search.php?keyword=" + URLEncoder.encode(arg, "UTF-8"); break;
+                        case "info":
+                            if (!videoUrl(arg)) throw new Exception("無效的播放網址");
+                            address = arg; break;
+                        case "checkpoints":
+                            int page = Integer.parseInt(arg);
+                            if (page < 1 || page > 50) throw new Exception("無效頁碼");
+                            address = "https://api.gamer.com.tw/anime/v3/history.php?page=" + page; break;
+                        default: throw new Exception("未知請求");
+                    }
+                    result = fetch(address);
+                } catch (Exception e) { error = e.getMessage() == null ? "連線失敗" : e.getMessage(); }
+                final String body = result, message = error;
+                runOnUiThread(() -> deliver(id, body, message, 0));
+            });
+        }
+    }
+    @Override public void onBackPressed() {
+        if (customView != null) { hideFullscreen(true); return; }
+        if (showingOfficial) {
+            if (official.canGoBack()) official.goBack(); else closeOfficial();
+            return;
+        }
+        shell.evaluateJavascript("window.handleBack && window.handleBack()", value -> {
+            if (!"true".equals(value)) super.onBackPressed();
+        });
+    }
+    @Override protected void onDestroy() {
+        stopScreenCheck();
+        network.shutdownNow();
+        if (official != null) official.destroy();
+        if (shell != null) shell.destroy();
+        super.onDestroy();
+    }
+    @Override protected void onPause() {
+        resumed = false;
+        stopScreenCheck();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (showingOfficial && official != null && videoUrl(official.getUrl())) startScreenCheck();
+    }
+}
