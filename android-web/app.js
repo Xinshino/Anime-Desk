@@ -128,6 +128,7 @@ function episodeTitle(title) {
 let observer, active = 0;
 let plusEnabled = false;
 let desktopEnabled = true;
+let keepScreen = true, gestures = true;
 const jobs = [], infoCache = new Map();
 function getInfo(url) {
   if (!infoCache.has(url)) {
@@ -266,6 +267,22 @@ function renderAccount() {
   playbackLabel.append(desktop, node('span','','播放頁使用桌面瀏覽模式'));
   playback.append(playbackLabel, node('p','','巴哈手機網頁可能只顯示下載 App 提示。變更後重新開啟播放頁。'));
   $('content').append(playback);
+  const aids = node('div','glass account-card');
+  aids.append(node('h2','','觀看體驗'));
+  for (const [key, text, checked] of [
+    ['keepScreen','播放時保持螢幕亮起',keepScreen],
+    ['gestures','左右雙擊快轉／倒退 10 秒',gestures]
+  ]) {
+    const label = node('label','plus-toggle');
+    const input = node('input'); input.type = 'checkbox'; input.checked = checked;
+    input.onchange = () => {
+      if (key === 'keepScreen') keepScreen = input.checked; else gestures = input.checked;
+      Desk.setViewingAid(key, input.checked);
+    };
+    label.append(input, node('span','',text)); aids.append(label);
+  }
+  aids.append(node('p','','手勢設定會在下次開啟播放頁時套用。'));
+  $('content').append(aids);
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;
@@ -273,6 +290,10 @@ window.setPlus = enabled => {
 };
 window.setDesktop = enabled => {
   desktopEnabled = !!enabled;
+  if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
+};
+window.setViewingAids = (screen, touch) => {
+  keepScreen = !!screen; gestures = !!touch;
   if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
 };
 window.setAccount = value => {
