@@ -1,6 +1,6 @@
 # Anime Desk
 
-本專案採用 **Vibe Coding** 開發方式，透過 AI 輔助撰寫、測試與迭代程式碼。
+本專案採用 **Vibe Coding** 開發方式，透過 **OpenAI Codex** 輔助撰寫、測試與迭代程式碼。
 
 非官方開源客戶端，提供桌面與 Android 版本。桌面版與 Android 版目前統一以 0.2.4 發布。
 
