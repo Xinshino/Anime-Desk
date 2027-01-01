@@ -127,6 +127,7 @@ function episodeTitle(title) {
 }
 let observer, active = 0;
 let plusEnabled = false;
+let desktopEnabled = true;
 const jobs = [], infoCache = new Map();
 function getInfo(url) {
   if (!infoCache.has(url)) {
@@ -258,9 +259,20 @@ function renderAccount() {
   label.append(toggle, node('span','','動畫瘋·Plus 使用者腳本'));
   settings.append(label, node('p','','使用內建 2.2.4 腳本，部分功能可能受手機版網頁限制。'));
   $('content').append(settings);
+  const playback = node('div','glass account-card');
+  const playbackLabel = node('label','plus-toggle');
+  const desktop = node('input'); desktop.type = 'checkbox'; desktop.checked = desktopEnabled;
+  desktop.onchange = () => { desktopEnabled = desktop.checked; Desk.setDesktop(desktopEnabled); };
+  playbackLabel.append(desktop, node('span','','播放頁使用桌面瀏覽模式'));
+  playback.append(playbackLabel, node('p','','巴哈手機網頁可能只顯示下載 App 提示。變更後重新開啟播放頁。'));
+  $('content').append(playback);
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;
+  if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
+};
+window.setDesktop = enabled => {
+  desktopEnabled = !!enabled;
   if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
 };
 window.setAccount = value => {

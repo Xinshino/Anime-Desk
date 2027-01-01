@@ -1,0 +1,20 @@
+/* Compact layout for the official player in desktop browsing mode. */
+@media (max-width: 700px) {
+  html, body, #BH_background, .BH_background {
+    background-color:#101323 !important;
+    color:#edf4ff !important;
+  }
+  .top_sky, .topsky_hoverarea, nav.mainmenu { display:none !important; }
+  .container-player:not(.fullwindow) { width:100% !important; max-width:none !important; margin:0 !important; }
+  .container-player:not(.fullwindow) > .player {
+    float:none !important; width:100% !important; max-width:none !important;
+    display:block !important; margin:0 !important;
+  }
+  .player .videoframe { width:100% !important; margin:0 !important; }
+  .player .subtitle, .player .sub_top, .anime-title, section.data {
+    background-color:#182438 !important; color:#edf4ff !important;
+  }
+  .player .subtitle { width:100% !important; max-width:none !important; }
+  .anime-title h1, .player .sub_list li, .player .ani-tabs-link,
+  .player .plus_ani-tabs-link { color:#edf4ff !important; }
+}
