@@ -15,9 +15,9 @@ RepoType: git
 Repo: https://github.com/Xinshino/Anime-Desk.git
 
 Builds:
-  - versionName: 0.3.2
-    versionCode: 10
-    commit: 1699822e7708bcc02feb678ce8181394d75a5ed4
+  - versionName: 0.3.3
+    versionCode: 11
+    commit: 63ab974886427a497267ee6cd088716bfb286df6
     subdir: mobile/app
     gradle:
       - fdroid
@@ -27,5 +27,5 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.3.2
-CurrentVersionCode: 10
+CurrentVersion: 0.3.3
+CurrentVersionCode: 11
