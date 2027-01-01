@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
 $studioJdk = 'C:\Program Files\Android\Android Studio\jbr'
 if (-not $env:JAVA_HOME -and (Test-Path "$studioJdk\bin\java.exe")) {

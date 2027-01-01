@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Backup)
+﻿param([Parameter(Mandatory=$true)][string]$Backup)
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:LOCALAPPDATA 'AnimeDeskSigning'
 $key = Join-Path $dir 'anime-desk-release.p12'

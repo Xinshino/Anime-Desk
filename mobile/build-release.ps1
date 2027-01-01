@@ -1,4 +1,4 @@
-param([switch]$SignFdroid)
+﻿param([switch]$SignFdroid)
 $ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
 $signing = Join-Path $env:LOCALAPPDATA 'AnimeDeskSigning'
