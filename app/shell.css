@@ -82,3 +82,6 @@ main{min-height:calc(100vh - 112px);background:radial-gradient(ellipse at 15% 0%
 :root[data-theme=sky] .hero{border-color:#b8f0ff;background:#298bb8}
 :root[data-theme=sky] .hero-shade{background:linear-gradient(90deg,#164b70e8 0%,#164b70be 38%,#164b7030 76%,#164b7008 100%)}
 :root[data-theme=sky] .hero p{color:#e2f7ff}
+:root[data-custom-bg=on] main{background-color:#101827;background-image:linear-gradient(#0d1424a8,#0d1424d1),var(--custom-background);background-size:cover;background-position:center;background-attachment:fixed}
+:root[data-theme=sky][data-custom-bg=on] main{background-image:linear-gradient(#e8faffb8,#d9f4ffcf),var(--custom-background)}
+.background-actions{display:flex;gap:8px;flex-wrap:wrap}

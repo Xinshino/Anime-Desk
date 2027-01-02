@@ -15,7 +15,7 @@
     "新番日曆": "Broadcast calendar", "小窗播放": "Picture in picture",
     "年齡限制": "Age restricted", "付費會員": "Paid member", "雙語": "Bilingual",
     "全部日期": "All dates", "今天": "Today", "· 今天": "· Today", "外觀": "Appearance", "配色主題": "Color theme",
-    "海洋": "Ocean", "紫羅蘭": "Violet", "石墨": "Slate", "像素心跳": "Pixel Heartbeat", "晴空": "Open Sky", "正式版": "Stable", "正式版＋Beta": "Stable + beta", "更新通道": "Update channel", "液態玻璃效果": "Liquid glass",
+    "海洋": "Ocean", "紫羅蘭": "Violet", "石墨": "Slate", "像素心跳": "Pixel Heartbeat", "晴空": "Open Sky", "正式版": "Stable", "正式版＋Beta": "Stable + beta", "更新通道": "Update channel", "選擇背景圖片": "Choose background image", "清除自訂背景": "Clear custom background", "支援 JPG、PNG、WebP，最大 8 MB。": "JPG, PNG, or WebP images up to 8 MB.", "液態玻璃效果": "Liquid glass",
     "自訂強調色": "Custom accent", "重設強調色": "Reset accent",
     "本季動畫": "This season", "所有動畫": "All anime",
     "前往官方頁面": "Open official page", "← 返回動畫清單": "← Back to catalog",

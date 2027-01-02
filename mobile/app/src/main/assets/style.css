@@ -53,11 +53,12 @@ nav svg{width:22px;height:22px}
 @media(prefers-reduced-motion:no-preference){.play:active .poster,nav button:active{transform:scale(.98)}}
 
 /* Motion stays on composited properties where possible. */
-nav{--tab:0;isolation:isolate}
+nav{--tab:0;isolation:isolate;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-content:initial;gap:0}
 nav[data-active="0"]{--tab:0}nav[data-active="1"]{--tab:1}
-nav[data-active="2"]{--tab:2}nav[data-active="3"]{--tab:3}nav[data-active="4"]{--tab:4}
+nav[data-active="2"]{--tab:2}nav[data-active="3"]{--tab:3}nav[data-active="4"]{--tab:4}nav[data-active="5"]{--tab:5}
+nav button{flex:initial;width:100%;min-width:0}
 nav:before{content:"";position:absolute;z-index:-1;top:6px;bottom:6px;left:6px;
-  width:calc((100% - 12px)/5);border-radius:19px;
+  width:calc((100% - 12px)/6);border-radius:19px;
   background:linear-gradient(150deg,#80ffe34a,#539bc329 65%,#a4b7ff29);
   border:1px solid #b7fff442;box-shadow:inset 0 1px 2px #fff5,0 3px 14px #40ddc525;
   transform:translateX(calc(var(--tab)*100%));transition:transform .42s cubic-bezier(.22,1.3,.35,1)}
@@ -124,6 +125,8 @@ html.motion-paused *,html.motion-paused *:before,html.motion-paused *:after{anim
 :root[data-theme=sky] .poster{background:linear-gradient(155deg,#77c8e9,#a8e6f7 70%,#e2f8ff)}
 :root[data-theme=sky] .poster span{color:#16425c}
 :root[data-theme=sky] .card-badge{color:#fff}
+:root[data-custom-bg=on] body{background-color:#111827;background-image:linear-gradient(#101827a8,#101827d1),var(--custom-background);background-size:cover;background-position:center;background-attachment:fixed}
+:root[data-theme=sky][data-custom-bg=on] body{background-image:linear-gradient(#e8faffb8,#d9f4ffcf),var(--custom-background)}
 :root[data-glass=off] .glass{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
 :root[data-glass=off] nav:before,:root[data-glass=off] nav:after{display:none}
 nav:has(button.active){--tab:0}

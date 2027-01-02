@@ -6,6 +6,9 @@ DeskTitles.configure(DeskI18n.englishTitles(preferences.titleChoice, preferences
 function applyAppearance() {
   document.documentElement.dataset.theme = preferences.colorTheme || 'ocean';
   document.documentElement.dataset.glass = preferences.glass === false ? 'off' : 'on';
+  document.documentElement.dataset.customBg = preferences.customBackground ? 'on' : 'off';
+  if (preferences.customBackground) document.documentElement.style.setProperty('--custom-background', `url("${preferences.customBackground}")`);
+  else document.documentElement.style.removeProperty('--custom-background');
   if (preferences.accentColor) document.documentElement.style.setProperty('--accent', preferences.accentColor);
   else document.documentElement.style.removeProperty('--accent');
 }
@@ -14,6 +17,11 @@ const titleRequest = title => request('title-search', title);
 const pending = new Map();
 let sequence = 0, page = 'home', account = {}, generation = 0, searchTerm = '';
 let updateStatus = '尚未檢查更新', updateInfo = null, updateRequestId = '', updateSequence = 0;
+window.backgroundUpdated = () => {
+  preferences = JSON.parse(Desk.getPreferences());
+  applyAppearance();
+  if (page === 'account') { $('content').replaceChildren(); renderAccount(); }
+};
 function compareVersions(left, right) {
   const parse = value => {
     const clean = String(value || '').replace(/^[vV]/, ''), split = clean.split('-', 2);
@@ -526,7 +534,15 @@ function renderAccount() {
     Desk.setPreference('accentColor', ''); preferences.accentColor = ''; applyAppearance();
     accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4', heartbeat:'#e0787d', sky:'#1687b5' }[select.value]);
   };
-  appearance.append(themeRow, glassRow, accentRow, reset); $('content').append(appearance);
+  const backgroundActions = node('div','background-actions');
+  const chooseBackground = node('button','action','選擇背景圖片');
+  chooseBackground.onclick = () => Desk.selectBackground();
+  const clearBackground = node('button','action','清除自訂背景');
+  clearBackground.hidden = !preferences.customBackground;
+  clearBackground.onclick = () => { Desk.clearBackground(); preferences.customBackground = ''; applyAppearance(); clearBackground.hidden = true; };
+  backgroundActions.append(chooseBackground, clearBackground);
+  appearance.append(themeRow, glassRow, accentRow, reset, backgroundActions, node('p','','支援常見圖片格式，會縮放後儲存在本機。'));
+  $('content').append(appearance);
 }
 window.setPlus = enabled => {
   plusEnabled = !!enabled;

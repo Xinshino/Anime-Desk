@@ -58,6 +58,10 @@ function render(s) {
   $('accent-color').value = s.accentColor || ({ ocean: '#48d6c5', violet: '#c5a5ff', slate: '#b7c9df', heartbeat: '#e0787d', sky: '#1687b5' }[s.colorTheme] || '#48d6c5');
   $('color-theme').value = s.colorTheme;
   $('glass-enabled').checked = s.glass;
+  document.documentElement.dataset.customBg = s.customBackground ? 'on' : 'off';
+  if (s.customBackground) document.documentElement.style.setProperty('--custom-background', `url("${s.customBackground}")`);
+  else document.documentElement.style.removeProperty('--custom-background');
+  $('clear-background').hidden = !s.customBackground;
   const signature = [s.uiLanguage, s.languageChoice, s.titleChoice].join('|');
   if (signature !== localeSignature) {
     localeSignature = signature;
@@ -144,6 +148,8 @@ $('color-theme').addEventListener('change', e => action('preferences', { key: 'c
 $('glass-enabled').addEventListener('change', e => action('preferences', { key: 'glass', value: e.target.checked }));
 $('accent-color').addEventListener('change', e => action('preferences', { key: 'accentColor', value: e.target.value }));
 $('reset-accent').addEventListener('click', () => action('preferences', { key: 'accentColor', value: '' }));
+$('choose-background').addEventListener('click', () => action('set-background'));
+$('clear-background').addEventListener('click', () => action('clear-background'));
 $('restore-plus').addEventListener('click', () => action('restore-plus'));
 $('chrome-plus').addEventListener('click', () => action('use-chrome-plus'));
 $('plus-settings').addEventListener('click', () => action('plus-settings'));

@@ -113,6 +113,7 @@ function snapshot() {
     uiLanguage: uiLanguage(),
     colorTheme: config?.colorTheme || 'ocean', glass: config?.glass !== false,
     accentColor: config?.accentColor || '',
+    customBackground: config?.customBackground || '',
     canPip: isVideoPage(currentUrl),
     back: !!nav?.canGoBack(), forward: !!nav?.canGoForward(),
     plugins: config?.plugins.map(p => ({ ...p, canOpenSettings: !!extensionRuntimeIds.get(p.id),
@@ -586,6 +587,19 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
       i18n.setLanguage(uiLanguage());
       await saveConfig(); publish(); break;
     }
+    case 'set-background': {
+      const result = await dialog.showOpenDialog(win, { title: '選擇背景圖片', properties: ['openFile'],
+        filters: [{ name: '圖片', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
+      if (result.canceled || !result.filePaths[0]) break;
+      const file = result.filePaths[0], ext = path.extname(file).toLowerCase();
+      const mime = ({ '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' })[ext];
+      const stat = await fs.stat(file);
+      if (!mime || stat.size > 8 * 1024 * 1024) throw new Error('背景圖片請使用 JPG、PNG 或 WebP，且檔案需小於 8 MB。');
+      config.customBackground = `data:${mime};base64,${(await fs.readFile(file)).toString('base64')}`;
+      await saveConfig(); publish(); break;
+    }
+    case 'clear-background':
+      config.customBackground = ''; await saveConfig(); publish(); break;
     case 'title-search': {
       const title = String(arg || '').trim().slice(0, 160);
       if (!title) return '';

@@ -23,10 +23,13 @@ import android.provider.Settings;
 import android.widget.Toast;
 import android.app.PictureInPictureParams;
 import android.util.Rational;
+import android.util.Base64;
 import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -46,6 +49,9 @@ import android.widget.TextView;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -63,6 +69,7 @@ public class MainActivity extends Activity {
     private static final int SIGNED_UPDATE_BASELINE = 8;
     private static final String MEDIA_CHANNEL = "anime_playback";
     private static final int MEDIA_NOTIFICATION = 27031;
+    private static final int BACKGROUND_REQUEST = 27032;
     private static final String MEDIA_PLAY = "tw.anime.desk.MEDIA_PLAY";
     private static final String MEDIA_PAUSE = "tw.anime.desk.MEDIA_PAUSE";
     private static final String MEDIA_BACK = "tw.anime.desk.MEDIA_BACK";
@@ -872,14 +879,39 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getPreferences() {
             android.content.SharedPreferences p = getSharedPreferences("settings", MODE_PRIVATE);
             try {
+                String customBackground = "";
+                File image = new File(getFilesDir(), "custom-background.jpg");
+                if (p.getBoolean("customBackground", false) && image.isFile() && image.length() <= 6 * 1024 * 1024) {
+                    try (InputStream input = new FileInputStream(image); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[8192]; int count;
+                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                        customBackground = "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
+                    }
+                }
                 return new JSONObject().put("languageChoice", p.getString("languageChoice", "system"))
                     .put("titleChoice", p.getString("titleChoice", "system"))
                     .put("colorTheme", p.getString("colorTheme", "ocean"))
                     .put("updateChannel", p.getString("updateChannel", "stable"))
                     .put("accentColor", p.getString("accentColor", ""))
+                    .put("customBackground", customBackground)
                     .put("glass", p.getBoolean("glass", true))
                     .put("uiLanguage", uiLanguage()).toString();
             } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void selectBackground() {
+            runOnUiThread(() -> {
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE);
+                try { startActivityForResult(picker, BACKGROUND_REQUEST); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, tr("無法開啟圖片選擇器。", "Could not open the image picker."), Toast.LENGTH_LONG).show(); }
+            });
+        }
+        @JavascriptInterface public void clearBackground() {
+            runOnUiThread(() -> {
+                new File(getFilesDir(), "custom-background.jpg").delete();
+                getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("customBackground", false).apply();
+                if (shell != null) shell.evaluateJavascript("window.backgroundUpdated&&window.backgroundUpdated()", null);
+            });
         }
         @JavascriptInterface public void setPreference(String key, String value) {
             boolean valid = ("languageChoice".equals(key) && ("system".equals(value) || "en".equals(value) || "zh-Hant".equals(value)))
@@ -961,6 +993,38 @@ public class MainActivity extends Activity {
         shell.evaluateJavascript("window.handleBack && window.handleBack()", value -> {
             if (!"true".equals(value)) super.onBackPressed();
         });
+    }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != BACKGROUND_REQUEST || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new Exception("無法讀取圖片");
+                BitmapFactory.decodeStream(input, null, bounds);
+            }
+            if (bounds.outWidth < 1 || bounds.outHeight < 1) throw new Exception("圖片格式無效");
+            int sample = 1, largest = Math.max(bounds.outWidth, bounds.outHeight);
+            while (largest / sample > 1920 && sample < 64) sample *= 2;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            Bitmap bitmap;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new Exception("無法讀取圖片");
+                bitmap = BitmapFactory.decodeStream(input, null, options);
+            }
+            if (bitmap == null) throw new Exception("圖片解碼失敗");
+            File image = new File(getFilesDir(), "custom-background.jpg");
+            try (FileOutputStream output = new FileOutputStream(image, false)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 86, output)) throw new Exception("圖片儲存失敗");
+            } finally { bitmap.recycle(); }
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("customBackground", true).apply();
+            if (shell != null) shell.evaluateJavascript("window.backgroundUpdated&&window.backgroundUpdated()", null);
+        } catch (Exception e) {
+            Toast.makeText(this, tr("無法設定這張背景圖片。", "Could not set this background image."), Toast.LENGTH_LONG).show();
+        }
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
