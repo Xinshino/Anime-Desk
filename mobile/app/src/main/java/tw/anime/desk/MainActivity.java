@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://ani.gamer.com.tw/";
     private static final String LOGIN = "https://user.gamer.com.tw/login.php";
     private static final String RELEASES_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases/latest";
+    private static final String RELEASES_LIST_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases?per_page=30";
     private static final int SIGNED_UPDATE_BASELINE = 8;
     private static final String MEDIA_CHANNEL = "anime_playback";
     private static final int MEDIA_NOTIFICATION = 27031;
@@ -442,7 +443,7 @@ public class MainActivity extends Activity {
         Uri apkUri = manager.getUriForDownloadedFile(id);
         String filename = prefs.getString("pendingUpdateDownloadName", "");
         if (apkUri == null || !"content".equals(apkUri.getScheme()) ||
-            !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+-Android-Standard\\.apk")) return;
+            !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Android-Standard\\.apk")) return;
         if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
@@ -794,21 +795,32 @@ public class MainActivity extends Activity {
                 try {
                     android.content.pm.PackageInfo installed = getPackageManager().getPackageInfo(getPackageName(), 0);
                     long installedCode = android.os.Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
-                    HttpURLConnection c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+                    String channel = getSharedPreferences("settings", MODE_PRIVATE).getString("updateChannel", "stable");
+                    HttpURLConnection c = (HttpURLConnection) new URL("beta".equals(channel) ? RELEASES_LIST_API : RELEASES_API).openConnection();
                     c.setConnectTimeout(12000); c.setReadTimeout(15000);
                     c.setRequestProperty("Accept", "application/vnd.github+json");
                     c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
                     c.setRequestProperty("User-Agent", "AnimeDesk/" + installed.versionName);
                     if (c.getResponseCode() != 200) throw new Exception("GitHub 回應 " + c.getResponseCode());
-                    JSONObject release;
+                    String responseBody;
                     try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                         byte[] buffer = new byte[8192]; int count;
                         while ((count = in.read(buffer)) != -1) {
                             out.write(buffer, 0, count);
                             if (out.size() > 2_000_000) throw new Exception("GitHub release 資料過大");
                         }
-                        release = new JSONObject(out.toString("UTF-8"));
+                        responseBody = out.toString("UTF-8");
                     } finally { c.disconnect(); }
+                    JSONObject release;
+                    if ("beta".equals(channel)) {
+                        JSONArray releases = new JSONArray(responseBody);
+                        release = new JSONObject();
+                        for (int i = 0; i < releases.length(); i++) {
+                            JSONObject candidate = releases.optJSONObject(i);
+                            if (candidate != null && !candidate.optBoolean("draft", false)) { release = candidate; break; }
+                        }
+                        if (release.length() == 0) throw new Exception("找不到可用的 GitHub Release");
+                    } else release = new JSONObject(responseBody);
                     String tag = release.optString("tag_name", "");
                     String version = tag.replaceFirst("^[vV]", "");
                     String expected = "AnimeDesk-" + tag + "-Android-Standard.apk";
@@ -825,7 +837,7 @@ public class MainActivity extends Activity {
                         .put("releaseUrl", release.optString("html_url", "https://github.com/Xinshino/Anime-Desk/releases"))
                         .put("apkUrl", apkUrl).put("apkName", expected)
                         .put("currentVersion", installed.versionName).put("currentCode", installedCode)
-                        .put("signedBaseline", SIGNED_UPDATE_BASELINE).put("fdroid", fdroid);
+                        .put("signedBaseline", SIGNED_UPDATE_BASELINE).put("fdroid", fdroid).put("channel", channel);
                 } catch (Exception e) { error = e.getMessage() == null ? "更新檢查失敗" : e.getMessage(); }
                 final String body = result.toString(), message = error;
                 runOnUiThread(() -> {
@@ -837,7 +849,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void downloadUpdate(String url, String filename) {
             if (url == null || filename == null || !url.startsWith("https://github.com/Xinshino/Anime-Desk/releases/download/") ||
-                !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+-Android-Standard\\.apk")) return;
+                !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Android-Standard\\.apk")) return;
             runOnUiThread(() -> {
                 try {
                     DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -863,6 +875,7 @@ public class MainActivity extends Activity {
                 return new JSONObject().put("languageChoice", p.getString("languageChoice", "system"))
                     .put("titleChoice", p.getString("titleChoice", "system"))
                     .put("colorTheme", p.getString("colorTheme", "ocean"))
+                    .put("updateChannel", p.getString("updateChannel", "stable"))
                     .put("accentColor", p.getString("accentColor", ""))
                     .put("glass", p.getBoolean("glass", true))
                     .put("uiLanguage", uiLanguage()).toString();
@@ -875,7 +888,9 @@ public class MainActivity extends Activity {
                 getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean(key, Boolean.parseBoolean(value)).apply();
                 return;
             }
-            valid |= "colorTheme".equals(key) && ("ocean".equals(value) || "violet".equals(value) || "slate".equals(value));
+            valid |= "colorTheme".equals(key) && ("ocean".equals(value) || "violet".equals(value) || "slate".equals(value)
+                || "heartbeat".equals(value) || "sky".equals(value));
+            valid |= "updateChannel".equals(key) && ("stable".equals(value) || "beta".equals(value));
             valid |= "accentColor".equals(key) && (value.isEmpty() || value.matches("#[0-9a-fA-F]{6}"));
             if (valid) getSharedPreferences("settings", MODE_PRIVATE).edit().putString(key, value).commit();
         }

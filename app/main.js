@@ -576,7 +576,7 @@ ipcMain.handle('desk:action', async (event, action, arg) => {
         config.languageChoice = arg.value;
       else if (arg?.key === 'titleChoice' && ['system', 'original', 'en'].includes(arg.value))
         config.titleChoice = arg.value;
-      else if (arg?.key === 'colorTheme' && ['ocean', 'violet', 'slate'].includes(arg.value))
+      else if (arg?.key === 'colorTheme' && ['ocean', 'violet', 'slate', 'heartbeat', 'sky'].includes(arg.value))
         config.colorTheme = arg.value;
       else if (arg?.key === 'glass' && typeof arg.value === 'boolean')
         config.glass = arg.value;

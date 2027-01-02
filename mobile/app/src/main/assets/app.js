@@ -14,6 +14,26 @@ const titleRequest = title => request('title-search', title);
 const pending = new Map();
 let sequence = 0, page = 'home', account = {}, generation = 0, searchTerm = '';
 let updateStatus = '尚未檢查更新', updateInfo = null, updateRequestId = '', updateSequence = 0;
+function compareVersions(left, right) {
+  const parse = value => {
+    const clean = String(value || '').replace(/^[vV]/, ''), split = clean.split('-', 2);
+    return { core: split[0].split('.').map(part => Number(part) || 0), pre: split.length > 1 ? split[1].split('.') : null };
+  };
+  const a = parse(left), b = parse(right);
+  for (let i = 0; i < Math.max(a.core.length, b.core.length); i++) {
+    const difference = (a.core[i] || 0) - (b.core[i] || 0);
+    if (difference) return Math.sign(difference);
+  }
+  if (a.pre === null || b.pre === null) return a.pre === b.pre ? 0 : a.pre === null ? 1 : -1;
+  for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
+    if (a.pre[i] === undefined || b.pre[i] === undefined) return a.pre[i] === b.pre[i] ? 0 : a.pre[i] === undefined ? -1 : 1;
+    const an = /^\d+$/.test(a.pre[i]), bn = /^\d+$/.test(b.pre[i]);
+    if (an && bn) { const difference = Number(a.pre[i]) - Number(b.pre[i]); if (difference) return Math.sign(difference); }
+    else if (an !== bn) return an ? -1 : 1;
+    else if (a.pre[i] !== b.pre[i]) return a.pre[i] < b.pre[i] ? -1 : 1;
+  }
+  return 0;
+}
 function checkForUpdates() {
   const id = 'update-' + (++updateSequence) + '-' + Date.now();
   updateRequestId = id; updateInfo = null; updateStatus = '正在檢查更新…';
@@ -26,11 +46,7 @@ window.updateCheckResult = (id, raw, error) => {
   else {
     try {
       updateInfo = JSON.parse(raw);
-      const latest = (updateInfo.version || '').split('.').map(Number), current = (updateInfo.currentVersion || '').split('.').map(Number);
-      let newer = false;
-      for (let i = 0; i < Math.max(latest.length, current.length); i++) {
-        if ((latest[i] || 0) !== (current[i] || 0)) { newer = (latest[i] || 0) > (current[i] || 0); break; }
-      }
+      const newer = compareVersions(updateInfo.version, updateInfo.currentVersion) > 0;
       if (updateInfo.fdroid) updateStatus = '此 F-Droid 版本請透過 F-Droid 更新。';
       else if (!newer) updateStatus = '目前已是最新版本。';
       else if (Number(updateInfo.currentCode) < Number(updateInfo.signedBaseline))
@@ -432,6 +448,17 @@ function renderAccount() {
   $('content').append(playback);
   const updates = node('div','glass account-card');
   updates.append(node('h2','','軟體更新'));
+  const channelRow = node('label','','更新通道'), channelSelect = node('select');
+  for (const [value, name] of [['stable','正式版'],['beta','正式版＋Beta']]) {
+    const option = node('option','',name); option.value = value; channelSelect.append(option);
+  }
+  channelSelect.value = preferences.updateChannel || 'stable';
+  channelSelect.onchange = () => {
+    preferences.updateChannel = channelSelect.value;
+    Desk.setPreference('updateChannel', channelSelect.value);
+    checkForUpdates();
+  };
+  channelRow.append(channelSelect);
   const updateStatusElement = node('p'); updateStatusElement.id = 'update-status'; updateStatusElement.textContent = DeskI18n.t(updateStatus);
   const updateActions = node('div','update-actions');
   const updateButton = node('button','action','檢查更新');
@@ -441,7 +468,7 @@ function renderAccount() {
   const releaseLink = node('a','action','GitHub Release'); releaseLink.id = 'release-page'; releaseLink.href = updateInfo?.releaseUrl || 'https://github.com/Xinshino/Anime-Desk/releases'; releaseLink.target = '_blank'; releaseLink.rel = 'noopener'; releaseLink.hidden = !updateInfo || updateInfo.fdroid;
   releaseLink.onclick = event => { event.preventDefault(); Desk.openReleasePage(); };
   updateActions.append(updateButton, downloadButton, releaseLink);
-  updates.append(updateStatusElement, updateActions); $('content').append(updates);
+  updates.append(channelRow, updateStatusElement, updateActions); $('content').append(updates);
   const aids = node('div','glass account-card');
   aids.append(node('h2','','觀看體驗'));
   for (const [key, text, checked] of [
@@ -470,14 +497,14 @@ function renderAccount() {
   const appearance = node('div','glass account-card language-settings');
   appearance.append(node('h2','','外觀'));
   const themeRow = node('label','','配色主題'), select = node('select');
-  for (const [value, name] of [['ocean','海洋'],['violet','紫羅蘭'],['slate','石墨']]) {
+  for (const [value, name] of [['ocean','海洋'],['violet','紫羅蘭'],['slate','石墨'],['heartbeat','像素心跳'],['sky','晴空']]) {
     const option = node('option','',name); option.value = value; select.append(option);
   }
   select.value = preferences.colorTheme || 'ocean';
   select.onchange = () => {
     Desk.setPreference('colorTheme', select.value);
     preferences.colorTheme = select.value; applyAppearance();
-    if (!preferences.accentColor) accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+    if (!preferences.accentColor) accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4', heartbeat:'#e0787d', sky:'#1687b5' }[select.value]);
   };
   themeRow.append(select);
   const glassRow = node('label','','液態玻璃效果'), glass = node('input');
@@ -489,7 +516,7 @@ function renderAccount() {
   glassRow.append(glass);
   const accentRow = node('label','','自訂強調色'), accent = node('input');
   accent.type = 'color';
-  accent.value = preferences.accentColor || ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+  accent.value = preferences.accentColor || ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4', heartbeat:'#e0787d', sky:'#1687b5' }[select.value]);
   accent.onchange = () => {
     Desk.setPreference('accentColor', accent.value); preferences.accentColor = accent.value; applyAppearance();
   };
@@ -497,7 +524,7 @@ function renderAccount() {
   const reset = node('button','action','重設強調色');
   reset.onclick = () => {
     Desk.setPreference('accentColor', ''); preferences.accentColor = ''; applyAppearance();
-    accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4' }[select.value]);
+    accent.value = ({ ocean:'#78eadb', violet:'#d0b1ff', slate:'#b6cce4', heartbeat:'#e0787d', sky:'#1687b5' }[select.value]);
   };
   appearance.append(themeRow, glassRow, accentRow, reset); $('content').append(appearance);
 }

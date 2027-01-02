@@ -55,7 +55,7 @@ function render(s) {
   document.documentElement.dataset.glass = s.glass ? 'on' : 'off';
   if (s.accentColor) document.documentElement.style.setProperty('--accent', s.accentColor);
   else document.documentElement.style.removeProperty('--accent');
-  $('accent-color').value = s.accentColor || ({ ocean: '#48d6c5', violet: '#c5a5ff', slate: '#b7c9df' }[s.colorTheme] || '#48d6c5');
+  $('accent-color').value = s.accentColor || ({ ocean: '#48d6c5', violet: '#c5a5ff', slate: '#b7c9df', heartbeat: '#e0787d', sky: '#1687b5' }[s.colorTheme] || '#48d6c5');
   $('color-theme').value = s.colorTheme;
   $('glass-enabled').checked = s.glass;
   const signature = [s.uiLanguage, s.languageChoice, s.titleChoice].join('|');

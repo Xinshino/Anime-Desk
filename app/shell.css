@@ -64,3 +64,21 @@ main{min-height:calc(100vh - 112px);background:radial-gradient(ellipse at 15% 0%
   box-shadow:inset 0 1px 0 #ffffff24,0 10px 25px #0002;backdrop-filter:blur(18px)}
 :root[data-glass=off] header{backdrop-filter:none;box-shadow:none}
 #appearance-settings input{accent-color:var(--accent);width:20px;height:20px}
+:root[data-theme=heartbeat]{--accent:#e0787d;--surface:#211d1e;--line:#4b4142;--muted:#b5a9aa;background:#111010}
+:root[data-theme=heartbeat] header{background:#191616}
+:root[data-theme=heartbeat] main{background-color:#111010;background-image:linear-gradient(#c7b7b70a 1px,transparent 1px),linear-gradient(90deg,#c7b7b70a 1px,transparent 1px),radial-gradient(ellipse at 16% 0%,#54454755,transparent 52%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='120' viewBox='0 0 700 120'%3E%3Cpath d='M0 60h170l20 0 14-17 18 36 23-65 24 94 20-48h205l14-8 12 16 12-8h168' fill='none' stroke='%23d76f77' stroke-opacity='.24' stroke-width='2'/%3E%3C/svg%3E");background-size:32px 32px,32px 32px,100% 100%,700px 120px;background-repeat:repeat,repeat,no-repeat,repeat-x;background-position:0 0,0 0,0 0,0 84px}
+:root[data-theme=heartbeat] .hero{filter:grayscale(.8)}
+:root[data-theme=heartbeat] .eyebrow,:root[data-theme=heartbeat] nav button.selected{color:#f1979b}
+:root[data-theme=sky]{color-scheme:light;color:#12334a;background:#bcecff;--accent:#087da8;--surface:#e4f8ffcf;--line:#4a9ac65c;--muted:#315e77}
+:root[data-theme=sky] header{background:#dff7ffdb;border-color:#8bd3ed}
+:root[data-theme=sky] main{background-color:#5ab9e2;background-image:radial-gradient(ellipse at 12% 17%,#fff9 0 5%,transparent 19%),radial-gradient(ellipse at 71% 26%,#f4fcffb8 0 7%,transparent 24%),radial-gradient(ellipse at 45% 62%,#8de2f477 0 8%,transparent 28%),linear-gradient(180deg,#a4ebff 0%,#55b9e2 42%,#2c77ae 100%)}
+:root[data-theme=sky] nav button{color:#16445e}
+:root[data-theme=sky] nav button.selected{color:#073e57;background:#ffffff92}
+:root[data-theme=sky] .search{background:#e7f9ffcc;border-color:#71b9d5;color:#315e77}
+:root[data-theme=sky] .search input{color:#12334a}
+:root[data-theme=sky] .search input::placeholder{color:#47758d}
+:root[data-theme=sky] .icon,:root[data-theme=sky] .connection{color:#315e77}
+:root[data-theme=sky] .card{color:#12334a}
+:root[data-theme=sky] .hero{border-color:#b8f0ff;background:#298bb8}
+:root[data-theme=sky] .hero-shade{background:linear-gradient(90deg,#164b70e8 0%,#164b70be 38%,#164b7030 76%,#164b7008 100%)}
+:root[data-theme=sky] .hero p{color:#e2f7ff}
