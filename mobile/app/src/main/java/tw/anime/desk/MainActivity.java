@@ -12,6 +12,8 @@ import android.os.Environment;
 import android.net.Uri;
 import android.content.Intent;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.media.session.MediaSession;
@@ -85,6 +87,7 @@ public class MainActivity extends Activity {
     private String mediaTitle = "", mediaSeries = "";
     private long mediaDuration, mediaPosition;
     private boolean mediaPlaying, mediaNotificationShown;
+    private BroadcastReceiver updateDownloadReceiver;
     private volatile boolean authReady;
     private boolean authStarted, authChecking, loginFlow, authDialog, shellStarted;
     private String uiLanguage() {
@@ -150,6 +153,7 @@ public class MainActivity extends Activity {
             return insets;
         });
         setContentView(root);
+        registerUpdateDownloadReceiver();
         shell = new WebView(this);
         shell.setBackgroundColor(0xff101323);
         shell.getSettings().setJavaScriptEnabled(true);
@@ -404,6 +408,59 @@ public class MainActivity extends Activity {
     private void startPlaybackMonitor() {
         mainHandler.removeCallbacks(playbackPoll);
         mainHandler.post(playbackPoll);
+    }
+    private void registerUpdateDownloadReceiver() {
+        updateDownloadReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) return;
+                long completed = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                long pending = getSharedPreferences("settings", MODE_PRIVATE).getLong("pendingUpdateDownloadId", -1);
+                if (completed == pending) maybeInstallDownloadedUpdate();
+            }
+        };
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(updateDownloadReceiver, filter, Context.RECEIVER_EXPORTED);
+        else registerReceiver(updateDownloadReceiver, filter);
+    }
+    private void maybeInstallDownloadedUpdate() {
+        if (!resumed || isFinishing() || isDestroyed()) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        long id = prefs.getLong("pendingUpdateDownloadId", -1);
+        if (id < 0) return;
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(id);
+        try (android.database.Cursor cursor = manager.query(query)) {
+            if (cursor == null || !cursor.moveToFirst()) return;
+            int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (status == DownloadManager.STATUS_FAILED) {
+                prefs.edit().remove("pendingUpdateDownloadId").remove("pendingUpdateDownloadName").apply();
+                Toast.makeText(this, tr("更新下載失敗，請重新檢查後再試。", "Update download failed. Check for updates and try again."), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (status != DownloadManager.STATUS_SUCCESSFUL) return;
+        } catch (Exception ignored) { return; }
+        Uri apkUri = manager.getUriForDownloadedFile(id);
+        String filename = prefs.getString("pendingUpdateDownloadName", "");
+        if (apkUri == null || !"content".equals(apkUri.getScheme()) ||
+            !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+-Android-Standard\\.apk")) return;
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                Toast.makeText(this, tr("允許 Anime Desk 安裝更新後會自動開啟安裝畫面。", "Allow Anime Desk to install updates; the installer will open automatically."), Toast.LENGTH_LONG).show();
+            } catch (Exception e) {
+                Toast.makeText(this, tr("無法開啟安裝權限設定。", "Could not open install permission settings."), Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        Intent install = new Intent(Intent.ACTION_VIEW)
+            .setDataAndType(apkUri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(install);
+            prefs.edit().remove("pendingUpdateDownloadId").remove("pendingUpdateDownloadName").apply();
+        } catch (Exception e) {
+            Toast.makeText(this, tr("無法開啟 APK 安裝畫面，請點下載完成通知。", "Could not open the installer. Tap the completed download notification."), Toast.LENGTH_LONG).show();
+        }
     }
     private TextView toolbarButton(String text, String description, int size) {
         TextView button = new TextView(this);
@@ -782,14 +839,6 @@ public class MainActivity extends Activity {
             if (url == null || filename == null || !url.startsWith("https://github.com/Xinshino/Anime-Desk/releases/download/") ||
                 !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+-Android-Standard\\.apk")) return;
             runOnUiThread(() -> {
-                if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + getPackageName())));
-                        Toast.makeText(MainActivity.this, tr("允許安裝未知應用程式後，回到帳號頁再按下載。", "Allow installs from this source, then return and tap Download again."), Toast.LENGTH_LONG).show();
-                    } catch (Exception e) { Toast.makeText(MainActivity.this, tr("無法開啟安裝權限設定。", "Could not open install permission settings."), Toast.LENGTH_LONG).show(); }
-                    return;
-                }
                 try {
                     DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
                     DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
@@ -797,8 +846,14 @@ public class MainActivity extends Activity {
                         .setMimeType("application/vnd.android.package-archive")
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
-                    manager.enqueue(request);
-                    Toast.makeText(MainActivity.this, tr("已開始下載；完成後點通知安裝。", "Download started. Tap its notification to install when complete."), Toast.LENGTH_LONG).show();
+                    long downloadId = manager.enqueue(request);
+                    getSharedPreferences("settings", MODE_PRIVATE).edit()
+                        .putLong("pendingUpdateDownloadId", downloadId)
+                        .putString("pendingUpdateDownloadName", filename)
+                        .apply();
+                    Toast.makeText(MainActivity.this,
+                        tr("已開始下載；完成後會自動開啟安裝畫面。", "Download started. The installer will open automatically when it finishes."),
+                        Toast.LENGTH_LONG).show();
                 } catch (Exception e) { Toast.makeText(MainActivity.this, tr("無法開始下載更新。", "Could not start the update download."), Toast.LENGTH_LONG).show(); }
             });
         }
@@ -901,6 +956,10 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacks(authPoll);
         stopScreenCheck();
         clearPlaybackMedia();
+        if (updateDownloadReceiver != null) {
+            try { unregisterReceiver(updateDownloadReceiver); } catch (IllegalArgumentException ignored) { }
+            updateDownloadReceiver = null;
+        }
         network.shutdownNow();
         if (official != null) official.destroy();
         if (shell != null) shell.destroy();
@@ -915,6 +974,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        maybeInstallDownloadedUpdate();
         if (authStarted) {
             mainHandler.removeCallbacks(authPoll);
             mainHandler.post(authPoll);
