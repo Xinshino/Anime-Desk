@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
         return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("keepScreen", true);
     }
     private boolean gesturesEnabled() {
-        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("gestures", true);
+        return getSharedPreferences("settings", MODE_PRIVATE).getBoolean("gestures", false);
     }
     private void startScreenCheck() {
         mainHandler.removeCallbacks(screenCheck);
@@ -892,6 +892,7 @@ public class MainActivity extends Activity {
                     .put("titleChoice", p.getString("titleChoice", "system"))
                     .put("colorTheme", p.getString("colorTheme", "ocean"))
                     .put("updateChannel", p.getString("updateChannel", "stable"))
+                    .put("hiddenTabs", p.getString("hiddenTabs", ""))
                     .put("accentColor", p.getString("accentColor", ""))
                     .put("customBackground", customBackground)
                     .put("glass", p.getBoolean("glass", true))
@@ -923,6 +924,7 @@ public class MainActivity extends Activity {
             valid |= "colorTheme".equals(key) && ("ocean".equals(value) || "violet".equals(value) || "slate".equals(value)
                 || "heartbeat".equals(value) || "sky".equals(value));
             valid |= "updateChannel".equals(key) && ("stable".equals(value) || "beta".equals(value));
+            valid |= "hiddenTabs".equals(key) && value.matches("(?:home|list|schedule|collection|history|account)(?:,(?:home|list|schedule|collection|history|account))*|^$");
             valid |= "accentColor".equals(key) && (value.isEmpty() || value.matches("#[0-9a-fA-F]{6}"));
             if (valid) getSharedPreferences("settings", MODE_PRIVATE).edit().putString(key, value).commit();
         }

@@ -99,6 +99,7 @@ const icons = {
   account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
 const tabs = [['home','首頁'],['list','探索'],['schedule','日曆'],['collection','收藏'],['history','紀錄'],['account','帳號']];
+const hiddenTabs = new Set(String(preferences.hiddenTabs || '').split(',').filter(Boolean));
 function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + '</svg>'; }
 function node(tag, cls, text) {
   const el = document.createElement(tag);
@@ -114,6 +115,23 @@ for (const [key, label] of tabs) {
   button.addEventListener('click', () => show(key));
   $('nav').append(button);
 }
+function syncNavIndicator() {
+  const nav = $('nav'), active = nav.querySelector('button.active:not([hidden])');
+  if (!active) { nav.dataset.active = 'none'; return; }
+  const navRect = nav.getBoundingClientRect(), buttonRect = active.getBoundingClientRect();
+  nav.style.setProperty('--indicator-left', (buttonRect.left - navRect.left - nav.clientLeft) + 'px');
+  nav.style.setProperty('--indicator-width', buttonRect.width + 'px');
+  nav.dataset.active = String([...nav.querySelectorAll('button:not([hidden])')].indexOf(active));
+}
+function applyNavVisibility() {
+  const nav = $('nav');
+  nav.querySelectorAll('button').forEach(button => { button.hidden = hiddenTabs.has(button.dataset.page); });
+  const visible = nav.querySelectorAll('button:not([hidden])').length;
+  nav.style.gridTemplateColumns = `repeat(${Math.max(1, visible)}, minmax(0, 1fr))`;
+  requestAnimationFrame(syncNavIndicator);
+}
+applyNavVisibility();
+window.addEventListener('resize', syncNavIndicator);
 function safeImage(value) {
   if (!value) return '';
   try {
@@ -244,7 +262,7 @@ let observer, active = 0;
 let plusEnabled = false;
 let plusAvailable = false;
 let desktopEnabled = true;
-let keepScreen = true, gestures = true;
+let keepScreen = true, gestures = false;
 const jobs = [], infoCache = new Map();
 function getInfo(url) {
   if (!infoCache.has(url)) {
@@ -386,8 +404,7 @@ async function show(kind, query = '') {
   $('subtitle').textContent = kind === 'history' ? '從最近觀看的地方繼續。' : '你的動畫，隨時接著看。';
   $('search-form').hidden = kind === 'account';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.page === kind));
-  const tabIndex = tabs.findIndex(([key]) => key === kind);
-  $('nav').dataset.active = tabIndex < 0 ? 'none' : String(tabIndex);
+  requestAnimationFrame(syncNavIndicator);
   window.scrollTo(0,0);
   if (kind === 'account') { renderAccount(); return; }
   $('message').textContent = '正在載入…';
@@ -481,7 +498,7 @@ function renderAccount() {
   aids.append(node('h2','','觀看體驗'));
   for (const [key, text, checked] of [
     ['keepScreen','播放時保持螢幕亮起',keepScreen],
-    ['gestures','左右雙擊快轉／倒退 10 秒',gestures]
+    ['gestures','Anime Desk 雙擊跳轉 10 秒（取代官方 5 秒）',gestures]
   ]) {
     const label = node('label','plus-toggle');
     const input = node('input'); input.type = 'checkbox'; input.checked = checked;
@@ -491,7 +508,7 @@ function renderAccount() {
     };
     label.append(input, node('span','',text)); aids.append(label);
   }
-  aids.append(node('p','','手勢設定會在下次開啟播放頁時套用。'));
+  aids.append(node('p','','關閉時保留動畫瘋原生雙擊跳 5 秒；開啟時左側倒退 10 秒、右側快轉 10 秒。設定會在下次開啟播放頁時套用。'));
   $('content').append(aids);
   const language = node('div','glass account-card language-settings');
   DeskI18n.settings(language, preferences, (key, value) => {
@@ -502,6 +519,26 @@ function renderAccount() {
     void show('account');
   });
   $('content').append(language);
+  const navSettings = node('div','glass account-card language-settings');
+  navSettings.append(node('h2','','底部導覽'));
+  for (const [key, label] of tabs) {
+    const row = node('label','plus-toggle'), input = node('input');
+    input.type = 'checkbox'; input.checked = !hiddenTabs.has(key);
+    input.onchange = () => {
+      const nextHidden = new Set(hiddenTabs);
+      if (input.checked) nextHidden.delete(key); else nextHidden.add(key);
+      if (nextHidden.size >= tabs.length) { input.checked = true; return; }
+      hiddenTabs.clear(); nextHidden.forEach(value => hiddenTabs.add(value));
+      preferences.hiddenTabs = [...hiddenTabs].join(',');
+      Desk.setPreference('hiddenTabs', preferences.hiddenTabs);
+      applyNavVisibility();
+      if (hiddenTabs.has(page)) void show(tabs.find(([tab]) => !hiddenTabs.has(tab))[0]);
+      else requestAnimationFrame(syncNavIndicator);
+    };
+    row.append(input, node('span','',label)); navSettings.append(row);
+  }
+  navSettings.append(node('p','','取消勾選即可隱藏；至少保留一個分頁。'));
+  $('content').append(navSettings);
   const appearance = node('div','glass account-card language-settings');
   appearance.append(node('h2','','外觀'));
   const themeRow = node('label','','配色主題'), select = node('select');
