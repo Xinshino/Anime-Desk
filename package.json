@@ -1,6 +1,6 @@
 {
   "name": "anime-desk",
-  "version": "0.3.4-beta.7",
+  "version": "0.3.4-beta.8",
   "description": "非官方巴哈姆特動畫瘋桌面客戶端",
   "main": "app/main.js",
   "scripts": {

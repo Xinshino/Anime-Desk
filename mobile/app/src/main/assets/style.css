@@ -59,8 +59,14 @@ nav svg{width:22px;height:22px}
 /* Motion stays on composited properties where possible. */
 nav{isolation:isolate;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-content:initial;gap:0}
 nav button{flex:initial;width:100%;min-width:0;border:1px solid transparent;transition:color .25s,transform .2s,background .2s,border-color .2s,box-shadow .2s}
-nav button.active{color:#a4ffeb;background:linear-gradient(145deg,#aaffef3d 0%,#80d7f025 42%,#a9aaff20 100%);
-  border-color:#d0fff34f;box-shadow:inset 0 1px 2px #fff6,inset 0 -1px 0 #a4d7ff18,0 3px 16px #40ddc532}
+nav:before{content:"";position:absolute;z-index:-1;top:6px;bottom:6px;left:var(--indicator-left,6px);
+  width:var(--indicator-width,calc((100% - 12px)/6));border-radius:19px;
+  background:linear-gradient(145deg,#aaffef3d 0%,#80d7f025 42%,#a9aaff20 100%);
+  border:1px solid #d0fff34f;box-shadow:inset 0 1px 2px #fff6,inset 0 -1px 0 #a4d7ff18,0 3px 16px #40ddc532;
+  transition:left .34s cubic-bezier(.2,.75,.25,1),width .18s ease}
+nav.nav-layout-changing:before{transition:none!important}
+nav[data-active="none"]:before{opacity:0}
+nav button.active{color:#a4ffeb;background:transparent;box-shadow:none}
 nav button svg{transition:transform .3s cubic-bezier(.2,.9,.3,1.4)}
 nav button.active svg{transform:translateY(-2px) scale(1.08)}
 nav button:active,.action:active,.other:active,.avatar:active{transform:scale(.94)}
@@ -114,7 +120,8 @@ html.motion-paused *,html.motion-paused *:before,html.motion-paused *:after{anim
 :root[data-theme=sky] .glass,:root[data-theme=sky] .account-card{background:linear-gradient(145deg,#effcffd9,#c8efffc9 65%);border-color:#ffffffa3;box-shadow:inset 0 1px 0 #fff9,0 10px 30px #164d7022}
 :root[data-theme=sky] nav{background:#d9f6ffb8;border-color:#fff9;box-shadow:0 12px 30px #164d7030}
 :root[data-theme=sky] nav button{color:#285974}
-:root[data-theme=sky] nav button.active{color:#074d6d;background:linear-gradient(145deg,#ffffffd9,#a5e9ff9c);border-color:#fff;box-shadow:0 4px 16px #268bb744}
+:root[data-theme=sky] nav:before{background:linear-gradient(145deg,#ffffffd9,#a5e9ff9c);border-color:#fff;box-shadow:0 4px 16px #268bb744}
+:root[data-theme=sky] nav button.active{color:#074d6d}
 :root[data-theme=sky] .action{background:#e9faffb8}
 :root[data-theme=sky] .language-settings select{color:#12344d;background:#effaff;border-color:#71b9d5}
 :root[data-theme=sky] .poster{background:linear-gradient(155deg,#77c8e9,#a8e6f7 70%,#e2f8ff)}
@@ -123,6 +130,5 @@ html.motion-paused *,html.motion-paused *:before,html.motion-paused *:after{anim
 :root[data-custom-bg=on] body{background-color:#111827;background-image:linear-gradient(#101827a8,#101827d1),var(--custom-background);background-size:cover;background-position:center;background-attachment:fixed}
 :root[data-theme=sky][data-custom-bg=on] body{background-image:linear-gradient(#e8faffb8,#d9f4ffcf),var(--custom-background)}
 :root[data-glass=off] .glass{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
-:root[data-glass=off] nav:after{display:none}
-:root[data-glass=off] nav button.active{background:#ffffff0d;border-color:transparent;box-shadow:none}
+:root[data-glass=off] nav:before,:root[data-glass=off] nav:after{display:none}
 nav button{font-size:10px}
