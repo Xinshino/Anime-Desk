@@ -115,31 +115,13 @@ for (const [key, label] of tabs) {
   button.addEventListener('click', () => show(key));
   $('nav').append(button);
 }
-function syncNavIndicator() {
-  const nav = $('nav'), active = nav.querySelector('button.active:not([hidden])');
-  if (!active) { nav.dataset.active = 'none'; return; }
-  const navRect = nav.getBoundingClientRect(), buttonRect = active.getBoundingClientRect();
-  const width = Math.min(buttonRect.width, nav.clientWidth);
-  const left = Math.max(0, Math.min(buttonRect.left - navRect.left - nav.clientLeft, nav.clientWidth - width));
-  nav.style.setProperty('--indicator-left', left + 'px');
-  nav.style.setProperty('--indicator-width', width + 'px');
-  nav.dataset.active = String([...nav.querySelectorAll('button:not([hidden])')].indexOf(active));
-}
 function applyNavVisibility() {
   const nav = $('nav');
-  nav.classList.add('nav-layout-changing');
   nav.querySelectorAll('button').forEach(button => { button.hidden = hiddenTabs.has(button.dataset.page); });
   const visible = nav.querySelectorAll('button:not([hidden])').length;
   nav.style.gridTemplateColumns = `repeat(${Math.max(1, visible)}, minmax(0, 1fr))`;
-  void nav.offsetWidth;
-  syncNavIndicator();
-  requestAnimationFrame(() => {
-    syncNavIndicator();
-    requestAnimationFrame(() => nav.classList.remove('nav-layout-changing'));
-  });
 }
 applyNavVisibility();
-window.addEventListener('resize', syncNavIndicator);
 function safeImage(value) {
   if (!value) return '';
   try {
@@ -412,7 +394,6 @@ async function show(kind, query = '') {
   $('subtitle').textContent = kind === 'history' ? '從最近觀看的地方繼續。' : '你的動畫，隨時接著看。';
   $('search-form').hidden = kind === 'account';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.page === kind));
-  requestAnimationFrame(syncNavIndicator);
   window.scrollTo(0,0);
   if (kind === 'account') { renderAccount(); return; }
   $('message').textContent = '正在載入…';
@@ -541,7 +522,6 @@ function renderAccount() {
       Desk.setPreference('hiddenTabs', preferences.hiddenTabs);
       applyNavVisibility();
       if (hiddenTabs.has(page)) void show(tabs.find(([tab]) => !hiddenTabs.has(tab))[0]);
-      else requestAnimationFrame(syncNavIndicator);
     };
     row.append(input, node('span','',label)); navSettings.append(row);
   }

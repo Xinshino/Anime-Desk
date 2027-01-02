@@ -66,6 +66,9 @@ public class MainActivity extends Activity {
     private static final String LOGIN = "https://user.gamer.com.tw/login.php";
     private static final String RELEASES_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases/latest";
     private static final String RELEASES_LIST_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases?per_page=30";
+    private static boolean validStandardApkName(String name) {
+        return name != null && name.matches("AnimeDesk-(?:v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Android-Standard|[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Standard-release)\\.apk");
+    }
     private static final int SIGNED_UPDATE_BASELINE = 8;
     private static final String MEDIA_CHANNEL = "anime_playback";
     private static final int MEDIA_NOTIFICATION = 27031;
@@ -449,8 +452,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { return; }
         Uri apkUri = manager.getUriForDownloadedFile(id);
         String filename = prefs.getString("pendingUpdateDownloadName", "");
-        if (apkUri == null || !"content".equals(apkUri.getScheme()) ||
-            !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Android-Standard\\.apk")) return;
+        if (apkUri == null || !"content".equals(apkUri.getScheme()) || !validStandardApkName(filename)) return;
         if (android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
@@ -830,19 +832,23 @@ public class MainActivity extends Activity {
                     } else release = new JSONObject(responseBody);
                     String tag = release.optString("tag_name", "");
                     String version = tag.replaceFirst("^[vV]", "");
-                    String expected = "AnimeDesk-" + tag + "-Android-Standard.apk";
+                    String[] expectedNames = { "AnimeDesk-" + tag + "-Android-Standard.apk", "AnimeDesk-" + version + "-Standard-release.apk" };
+                    String apkName = "";
                     String apkUrl = "";
                     JSONArray assets = release.optJSONArray("assets");
                     if (assets != null) for (int i = 0; i < assets.length(); i++) {
                         JSONObject asset = assets.optJSONObject(i);
-                        if (asset != null && expected.equals(asset.optString("name"))) {
-                            apkUrl = asset.optString("browser_download_url", ""); break;
+                        if (asset != null && validStandardApkName(asset.optString("name"))) {
+                            for (String expected : expectedNames) if (expected.equals(asset.optString("name"))) {
+                                apkName = expected; apkUrl = asset.optString("browser_download_url", ""); break;
+                            }
+                            if (!apkUrl.isEmpty()) break;
                         }
                     }
                     boolean fdroid = getPackageName().endsWith(".fdroid");
                     result.put("version", version).put("tag", tag)
                         .put("releaseUrl", release.optString("html_url", "https://github.com/Xinshino/Anime-Desk/releases"))
-                        .put("apkUrl", apkUrl).put("apkName", expected)
+                        .put("apkUrl", apkUrl).put("apkName", apkName)
                         .put("currentVersion", installed.versionName).put("currentCode", installedCode)
                         .put("signedBaseline", SIGNED_UPDATE_BASELINE).put("fdroid", fdroid).put("channel", channel);
                 } catch (Exception e) { error = e.getMessage() == null ? "更新檢查失敗" : e.getMessage(); }
@@ -856,7 +862,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void downloadUpdate(String url, String filename) {
             if (url == null || filename == null || !url.startsWith("https://github.com/Xinshino/Anime-Desk/releases/download/") ||
-                !filename.matches("AnimeDesk-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-beta\\.[0-9]+)?-Android-Standard\\.apk")) return;
+                !validStandardApkName(filename)) return;
             runOnUiThread(() -> {
                 try {
                     DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
