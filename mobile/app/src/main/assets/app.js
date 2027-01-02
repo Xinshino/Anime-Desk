@@ -119,16 +119,24 @@ function syncNavIndicator() {
   const nav = $('nav'), active = nav.querySelector('button.active:not([hidden])');
   if (!active) { nav.dataset.active = 'none'; return; }
   const navRect = nav.getBoundingClientRect(), buttonRect = active.getBoundingClientRect();
-  nav.style.setProperty('--indicator-left', (buttonRect.left - navRect.left - nav.clientLeft) + 'px');
-  nav.style.setProperty('--indicator-width', buttonRect.width + 'px');
+  const width = Math.min(buttonRect.width, nav.clientWidth);
+  const left = Math.max(0, Math.min(buttonRect.left - navRect.left - nav.clientLeft, nav.clientWidth - width));
+  nav.style.setProperty('--indicator-left', left + 'px');
+  nav.style.setProperty('--indicator-width', width + 'px');
   nav.dataset.active = String([...nav.querySelectorAll('button:not([hidden])')].indexOf(active));
 }
 function applyNavVisibility() {
   const nav = $('nav');
+  nav.classList.add('nav-layout-changing');
   nav.querySelectorAll('button').forEach(button => { button.hidden = hiddenTabs.has(button.dataset.page); });
   const visible = nav.querySelectorAll('button:not([hidden])').length;
   nav.style.gridTemplateColumns = `repeat(${Math.max(1, visible)}, minmax(0, 1fr))`;
-  requestAnimationFrame(syncNavIndicator);
+  void nav.offsetWidth;
+  syncNavIndicator();
+  requestAnimationFrame(() => {
+    syncNavIndicator();
+    requestAnimationFrame(() => nav.classList.remove('nav-layout-changing'));
+  });
 }
 applyNavVisibility();
 window.addEventListener('resize', syncNavIndicator);

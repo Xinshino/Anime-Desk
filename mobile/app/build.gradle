@@ -10,8 +10,8 @@ android {
         applicationId 'tw.anime.desk'
         minSdk 26
         targetSdk 35
-        versionCode 16
-        versionName '0.3.4-beta.5'
+        versionCode 17
+        versionName '0.3.4-beta.6'
     }
     flavorDimensions += 'edition'
     signingConfigs {
