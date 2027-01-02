@@ -3,12 +3,20 @@ package tw.anime.desk;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.os.Bundle;
 import android.os.Environment;
 import android.net.Uri;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.media.MediaMetadata;
 import android.provider.Settings;
 import android.widget.Toast;
 import android.app.PictureInPictureParams;
@@ -50,6 +58,12 @@ public class MainActivity extends Activity {
     private static final String LOGIN = "https://user.gamer.com.tw/login.php";
     private static final String RELEASES_API = "https://api.github.com/repos/Xinshino/Anime-Desk/releases/latest";
     private static final int SIGNED_UPDATE_BASELINE = 8;
+    private static final String MEDIA_CHANNEL = "anime_playback";
+    private static final int MEDIA_NOTIFICATION = 27031;
+    private static final String MEDIA_PLAY = "tw.anime.desk.MEDIA_PLAY";
+    private static final String MEDIA_PAUSE = "tw.anime.desk.MEDIA_PAUSE";
+    private static final String MEDIA_BACK = "tw.anime.desk.MEDIA_BACK";
+    private static final String MEDIA_FORWARD = "tw.anime.desk.MEDIA_FORWARD";
     private final ExecutorService network = Executors.newFixedThreadPool(4);
     private FrameLayout root, officialLayer;
     private WebView shell, official;
@@ -67,6 +81,10 @@ public class MainActivity extends Activity {
     private int previousOrientation;
     private boolean orientationChanged;
     private boolean resumed;
+    private MediaSession mediaSession;
+    private String mediaTitle = "", mediaSeries = "";
+    private long mediaDuration, mediaPosition;
+    private boolean mediaPlaying, mediaNotificationShown;
     private volatile boolean authReady;
     private boolean authStarted, authChecking, loginFlow, authDialog, shellStarted;
     private String uiLanguage() {
@@ -103,6 +121,20 @@ public class MainActivity extends Activity {
             mainHandler.postDelayed(this, 3000);
         }
     };
+    private final Runnable playbackPoll = new Runnable() {
+        @Override public void run() {
+            if (!showingOfficial || official == null || !videoUrl(official.getUrl())) {
+                clearPlaybackMedia();
+                return;
+            }
+            official.evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return null;"
+                + "var og=document.querySelector('meta[property=\"og:title\"]');"
+                + "return {url:location.href,title:document.title||'',series:og?og.content:'',"
+                + "position:Math.floor((v.currentTime||0)*1000),duration:Number.isFinite(v.duration)?Math.floor(v.duration*1000):0,"
+                + "playing:!v.paused&&!v.ended,ended:!!v.ended}})()", value -> updatePlaybackMedia(value));
+            mainHandler.postDelayed(this, 1000);
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -130,6 +162,8 @@ public class MainActivity extends Activity {
         root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
         shell.setVisibility(View.GONE);
         createOfficial();
+        initializeMediaSession();
+        handleMediaIntent(getIntent());
         if (getSharedPreferences("settings", MODE_PRIVATE).getInt("consentVersion", 0) == CONSENT_VERSION) {
             startAuth();
         } else {
@@ -235,6 +269,142 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacks(screenCheck);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
+    private void initializeMediaSession() {
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(MEDIA_CHANNEL,
+                tr("動畫播放", "Anime playback"), NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription(tr("播放頁的媒體控制通知", "Media controls for the player"));
+            channel.setShowBadge(false);
+            manager.createNotificationChannel(channel);
+        }
+        mediaSession = new MediaSession(this, "Anime Desk playback");
+        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { executeVideoCommand("play", 0); }
+            @Override public void onPause() { executeVideoCommand("pause", 0); }
+            @Override public void onStop() { executeVideoCommand("pause", 0); }
+            @Override public void onSeekTo(long position) { executeVideoCommand("seek", position); }
+            @Override public void onFastForward() { executeVideoCommand("relative-seek", 10000); }
+            @Override public void onRewind() { executeVideoCommand("relative-seek", -10000); }
+        }, mainHandler);
+        mediaSession.setActive(false);
+    }
+    private PendingIntent mediaActionIntent(String action, int requestCode) {
+        Intent intent = new Intent(this, MainActivity.class).setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+    private Notification.Action mediaAction(int icon, String label, String action, int requestCode) {
+        return new Notification.Action.Builder(icon, label, mediaActionIntent(action, requestCode)).build();
+    }
+    private void postPlaybackNotification() {
+        if (mediaSession == null || mediaTitle.isEmpty()) return;
+        Notification.Builder builder = new Notification.Builder(this, MEDIA_CHANNEL)
+            .setSmallIcon(R.drawable.icon)
+            .setContentTitle(mediaTitle)
+            .setContentText(mediaSeries.isEmpty() ? tr("動畫瘋 · Anime Desk", "Bahamut Anime · Anime Desk") : mediaSeries)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setContentIntent(mediaActionIntent("", 27030))
+            .addAction(mediaAction(android.R.drawable.ic_media_rew, tr("倒退 10 秒", "Back 10 seconds"), MEDIA_BACK, 27032))
+            .addAction(mediaAction(mediaPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                mediaPlaying ? tr("暫停", "Pause") : tr("播放", "Play"),
+                mediaPlaying ? MEDIA_PAUSE : MEDIA_PLAY, 27033))
+            .addAction(mediaAction(android.R.drawable.ic_media_ff, tr("快轉 10 秒", "Forward 10 seconds"), MEDIA_FORWARD, 27034));
+        builder.setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken())
+            .setShowActionsInCompactView(0, 1, 2));
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.notify(MEDIA_NOTIFICATION, builder.build());
+        mediaNotificationShown = true;
+    }
+    private void updatePlaybackMedia(String raw) {
+        if (raw == null || "null".equals(raw) || raw.isEmpty()) return;
+        try {
+            JSONObject data = new JSONObject(raw);
+            if (!videoUrl(data.optString("url")) || data.optBoolean("ended")) {
+                clearPlaybackMedia();
+                return;
+            }
+            String title = data.optString("title", "").trim();
+            String series = data.optString("series", "").trim();
+            if (title.isEmpty()) title = tr("動畫瘋影片", "Bahamut Anime video");
+            if (title.length() > 180) title = title.substring(0, 180);
+            if (series.length() > 120) series = series.substring(0, 120);
+            long duration = Math.max(0, data.optLong("duration", 0));
+            long position = Math.max(0, data.optLong("position", 0));
+            boolean playing = data.optBoolean("playing", false);
+            if (duration <= 0 || (!playing && !mediaNotificationShown)) return;
+            boolean notificationChanged = !mediaTitle.equals(title) || !mediaSeries.equals(series)
+                || mediaPlaying != playing || !mediaNotificationShown;
+            mediaTitle = title;
+            mediaSeries = series;
+            mediaDuration = duration;
+            mediaPosition = Math.min(position, duration);
+            mediaPlaying = playing;
+            mediaSession.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaSeries.isEmpty() ? "Anime Desk" : mediaSeries)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "動畫瘋")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDuration)
+                .build());
+            long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND;
+            mediaSession.setPlaybackState(new PlaybackState.Builder().setActions(actions)
+                .setState(mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                    mediaPosition, mediaPlaying ? 1.0f : 0.0f).build());
+            mediaSession.setActive(true);
+            if (notificationChanged) postPlaybackNotification();
+        } catch (Exception ignored) {}
+    }
+    private void executeVideoCommand(String command, long value) {
+        mainHandler.post(() -> {
+            if (!showingOfficial || official == null || !videoUrl(official.getUrl())) return;
+            String script = "(function(){var v=document.querySelector('video');if(!v)return;"
+                + ("play".equals(command) ? "v.play().catch(function(){});"
+                : "pause".equals(command) ? "v.pause();"
+                : "seek".equals(command) ? "v.currentTime=" + (Math.max(0, value) / 1000.0) + ";"
+                : "v.currentTime=Math.max(0,Math.min(v.duration||Infinity,v.currentTime+" + (value / 1000.0) + "));" )
+                + "})()";
+            official.evaluateJavascript(script, null);
+            mainHandler.removeCallbacks(playbackPoll);
+            mainHandler.post(playbackPoll);
+        });
+    }
+    private void handleMediaIntent(Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        switch (intent.getAction()) {
+            case MEDIA_PLAY: executeVideoCommand("play", 0); break;
+            case MEDIA_PAUSE: executeVideoCommand("pause", 0); break;
+            case MEDIA_BACK: executeVideoCommand("relative-seek", -10000); break;
+            case MEDIA_FORWARD: executeVideoCommand("relative-seek", 10000); break;
+            default: break;
+        }
+    }
+    private void clearPlaybackMedia() {
+        mainHandler.removeCallbacks(playbackPoll);
+        if (!mediaNotificationShown) return;
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.cancel(MEDIA_NOTIFICATION);
+        mediaNotificationShown = false;
+        mediaPlaying = false;
+        mediaTitle = "";
+        mediaSeries = "";
+        mediaDuration = 0;
+        mediaPosition = 0;
+        if (mediaSession != null) {
+            mediaSession.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0, 0).build());
+            mediaSession.setMetadata(null);
+            mediaSession.setActive(false);
+        }
+    }
+    private void startPlaybackMonitor() {
+        mainHandler.removeCallbacks(playbackPoll);
+        mainHandler.post(playbackPoll);
+    }
     private TextView toolbarButton(String text, String description, int size) {
         TextView button = new TextView(this);
         button.setText(text);
@@ -336,7 +506,8 @@ public class MainActivity extends Activity {
                 if (showingOfficial && videoUrl(url)) {
                     if (gesturesEnabled() && !gestureSource.isEmpty()) v.evaluateJavascript(gestureSource, null);
                     startScreenCheck();
-                } else stopScreenCheck();
+                    startPlaybackMonitor();
+                } else { stopScreenCheck(); clearPlaybackMedia(); }
                 if (url == null || !"ani.gamer.com.tw".equals(Uri.parse(url).getHost())) return;
                 if (videoUrl(url) && desktopPlayback) {
                     String style = "(function(){var m=document.querySelector('meta[name=viewport]');"
@@ -452,6 +623,7 @@ public class MainActivity extends Activity {
             return;
         }
         stopScreenCheck();
+        clearPlaybackMedia();
         hideFullscreen(true);
         showingOfficial = false;
         officialLayer.setVisibility(View.GONE);
@@ -720,12 +892,19 @@ public class MainActivity extends Activity {
             if (!"true".equals(value)) super.onBackPressed();
         });
     }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleMediaIntent(intent);
+    }
     @Override protected void onDestroy() {
         mainHandler.removeCallbacks(authPoll);
         stopScreenCheck();
+        clearPlaybackMedia();
         network.shutdownNow();
         if (official != null) official.destroy();
         if (shell != null) shell.destroy();
+        if (mediaSession != null) { mediaSession.setCallback(null); mediaSession.release(); mediaSession = null; }
         super.onDestroy();
     }
     @Override protected void onPause() {
